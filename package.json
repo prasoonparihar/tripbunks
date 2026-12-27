@@ -1,5 +1,9 @@
 {
   "name": "group-trip-planner",
+  "description": "Open-source, self-hosted group trip planner: flights, beds per night, votes on stays and who owes what.",
+  "keywords": ["group trip planner", "travel", "self-hosted", "cloudflare-workers", "cost splitting", "flight ticket parser"],
+  "repository": "github:prasoonparihar/group-trip-planner",
+  "license": "MIT",
   "private": true,
   "version": "1.0.0",
   "type": "module",

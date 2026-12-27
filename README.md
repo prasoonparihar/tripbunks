@@ -1,6 +1,6 @@
 # Group trip planner
 
-Group trip planner is a private website for one group trip: friends confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
+Group trip planner is an open-source, self-hosted website for planning a trip with friends or family: friends confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
 
 <p>
   <img src="docs/images/cover.jpg" width="32%" alt="The opening page, where friends pick their name" />
@@ -19,6 +19,16 @@ Group trip planner is a private website for one group trip: friends confirm thei
 ## Common questions
 
 **Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. Two gaps remain: stays to vote on still come from a file, and putting the site online means typing some commands. See [Limits](#limits).
+
+**Can an AI assistant set it up for me?** It can do most of the typing. Open a coding agent that can run commands, such as Claude Code, Codex or Cursor, and paste this:
+
+> Set up https://github.com/prasoonparihar/group-trip-planner for my group. Read AGENTS.md first. Try it on my computer, then help me put it online. Ask me before you create, deploy or delete anything.
+
+You still make the Cloudflare account, sign in and set the secret links yourself. We have not tested this from start to finish on a new account yet.
+
+**How is it different from Splitwise, Wanderlog or TREK?** It does a smaller job: it turns everyone's flights into beds needed per night and a fair share for each person, and friends need no account. For shared expenses only, use Splitwise. For maps and full itineraries, use Wanderlog, or [TREK](https://github.com/liketrek/TREK) if you want to host it yourself. [More comparisons](docs/product.md#how-it-compares).
+
+**Can I use parts of the code in my own project?** Yes. [docs/REUSE.md](docs/REUSE.md) lists the parts that work on their own, such as exact cost splitting and reading flight tickets, with tested examples.
 
 **Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. Admins see everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
 
