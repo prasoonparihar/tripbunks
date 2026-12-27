@@ -14,6 +14,15 @@ export const MAX_CHECKLIST = 12;
 export const PICTURES = [
   { id: 'pattaya', label: 'Beach at sunset' },
   { id: 'phuket', label: 'Island bay' },
+  { id: 'coast-road', label: 'Coast road' },
+  { id: 'lake', label: 'Mountain lake' },
+  { id: 'hills', label: 'Green hills' },
+  { id: 'mountain-road', label: 'Mountain road' },
+  { id: 'snow', label: 'Snow' },
+  { id: 'cabin', label: 'Cabin in the woods' },
+  { id: 'fields', label: 'Open fields' },
+  { id: 'desert', label: 'Desert' },
+  { id: 'old-town', label: 'Old town' },
   { id: 'bangkok', label: 'City at night' },
 ] as const;
 
@@ -175,6 +184,9 @@ function withPlaces(input: PlanInput, order: readonly number[]): PlanInput {
   const to = input.together ? order.indexOf(input.together.to) : -1;
   return { ...input, places: order.map((i) => input.places[i]!), together: input.together && to > 0 ? { ...input.together, to } : null };
 }
+
+/** The first photo no place uses yet, so new places look different. */
+export const nextPicture = (places: readonly PlaceInput[]): string => (PICTURES.find((p) => !places.some((x) => x.picture === p.id)) ?? PICTURES[0]).id;
 
 export const removePlace = (input: PlanInput, index: number): PlanInput => withPlaces(input, input.places.map((_, i) => i).filter((i) => i !== index));
 

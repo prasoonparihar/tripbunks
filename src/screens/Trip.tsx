@@ -9,6 +9,7 @@ import type { CityId, Flight } from '../../shared/types';
 import { capital, travelWords } from '../../shared/travelWords';
 import { count, countdown, dateRange, listOf, longDay, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
+import { CREDITS } from '../lib/credits';
 import { useSave } from '../lib/hooks';
 import { photo, stayPhoto, travelIcons } from '../lib/look';
 import { Avatar, AvatarStack, CityPhoto, Problem, tone } from '../ui';
@@ -99,14 +100,33 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
             </button>
           </p>
           <p>Only people with the group's link can open this page.{hasFlights(plan) && ` Tickets are deleted on ${longDay(ticketsDeletedOn(plan))}.`}</p>
-          <p>
-            Photos: Bangkok and Phi Phi from <a href="https://www.pexels.com/license/">Pexels</a>. Pattaya by{' '}
-            <a href="https://commons.wikimedia.org/wiki/File:DFC_5135_Golden-hour_silhouettes_palm_trees_framing_a_tranquil_Pattaya_sunset_over_the_Gulf_of_Thailand.jpg">PattayaPatrol</a>, cropped,{' '}
-            <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
-          </p>
+          <PhotoCredits plan={plan} />
         </footer>
       </div>
     </>
+  );
+}
+
+/** Credits for the photos this trip uses. */
+function PhotoCredits({ plan }: { plan: TripPlan }) {
+  const used = [...new Set(plan.stops.map((s) => s.picture))].flatMap((id) => CREDITS[id] ?? []);
+  return (
+    <p>
+      Photos:{' '}
+      {used.map(({ what, by, source, licence }, i) => (
+        <span key={what}>
+          {i > 0 && ', '}
+          {what} by <a href={source}>{by}</a>
+          {licence && (
+            <>
+              {' '}
+              (<a href={licence.url}>{licence.name}</a>)
+            </>
+          )}
+        </span>
+      ))}
+      .
+    </p>
   );
 }
 

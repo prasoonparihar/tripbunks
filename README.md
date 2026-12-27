@@ -117,7 +117,7 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 
 - **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for making a second one yet.
 - **Stays come from a file.** They can only be added in `seed/trip.json`, before the site has a trip. A trip made on the site has no stays to vote on yet.
-- **Three photos to choose from.** A beach, a bay and a city.
+- **Twelve photos to choose from.** You can't upload your own yet.
 - **Transfer times, places nearby and emergency numbers** are only there for the demo's places.
 - **Up to 8 places and 30 nights,** and 34 currencies.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
@@ -137,5 +137,16 @@ The code is under the [MIT licence](LICENSE). **The photos are not.** They keep 
 | `bangkok-*` | Pexels | [Pexels licence](https://www.pexels.com/license/) |
 | `phuket-*` (they show Phi Phi) | Pexels | [Pexels licence](https://www.pexels.com/license/) |
 | `pattaya-*` | [PattayaPatrol on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:DFC_5135_Golden-hour_silhouettes_palm_trees_framing_a_tranquil_Pattaya_sunset_over_the_Gulf_of_Thailand.jpg), cropped | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| `coast-road-*` | [Benjamin Punzalan](https://commons.wikimedia.org/wiki/File:Flight_Over_Sea_Cliff_Bridge_(Unsplash).jpg) | CC0 |
+| `lake-*` | [Braxton Stuntz](https://commons.wikimedia.org/wiki/File:Ripples_on_a_mountain_lake_(Unsplash).jpg) | CC0 |
+| `hills-*` | [Andrew Coelho](https://commons.wikimedia.org/wiki/File:Lush_green_pine_forest_(Unsplash).jpg) | CC0 |
+| `mountain-road-*` | [Mark Basarab](https://commons.wikimedia.org/wiki/File:Road_along_steep_mountains_(Unsplash).jpg) | CC0 |
+| `snow-*` | [Dan Paul](https://commons.wikimedia.org/wiki/File:Fir_trees_in_the_cold_snow_(Unsplash).jpg) | CC0 |
+| `cabin-*` | [Dawid Zawiła](https://commons.wikimedia.org/wiki/File:Shack_at_sunset_(Unsplash).jpg) | CC0 |
+| `fields-*` | [Joseph Barrientos](https://commons.wikimedia.org/wiki/File:Countryside_sunset_(Unsplash).jpg) | CC0 |
+| `desert-*` | [Keith Hardy](https://commons.wikimedia.org/wiki/File:Hiking_Through_Sand_Dunes_(Unsplash).jpg) | CC0 |
+| `old-town-*` | [Ostap Senyuk](https://commons.wikimedia.org/wiki/File:Krakow_Old_Town_(Unsplash).jpg) | CC0 |
+
+The [CC0](https://creativecommons.org/publicdomain/zero/1.0/) photos were released on Unsplash and are kept on Wikimedia Commons. They are cropped here.
 
 If you reuse the Pattaya photo, keep the credit and share your version under the same licence.

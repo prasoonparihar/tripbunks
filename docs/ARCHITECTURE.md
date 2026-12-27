@@ -307,7 +307,7 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | The demo's people, starting plan, stays and prices | `seed/trip.json` |
 | A trip's name, places, dates, currencies and checklist | Nowhere in the code: open Organise, then "Edit the trip" |
 | The demo trip's plan | `shared/demo.ts` |
-| What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/TripForm.tsx`, `public/photos/` |
+| What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/TripForm.tsx`, `public/photos/`, credits in `src/lib/credits.ts` |
 | "Flights" or plain "travel" wording | `shared/travelWords.ts` |
 | Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |

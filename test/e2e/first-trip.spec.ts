@@ -22,6 +22,9 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
   await maker.getByLabel(/^Place 2/).fill('Mysuru');
   for (let i = 0; i < 10; i += 1) await maker.getByRole('button', { name: 'One night more in Mysuru' }).click();
   await expect(maker.getByText('14 nights, home on')).toBeVisible();
+  await maker.locator('.picture-choice summary').last().click();
+  await maker.getByRole('radiogroup', { name: 'Photo for Mysuru' }).getByRole('radio', { name: 'Green hills' }).check();
+  await noFaults(maker, 'choosing a photo');
   await maker.getByRole('button', { name: 'Move earlier: Mysuru' }).click();
   await expect(maker.getByLabel(/^Place 1/)).toHaveValue('Mysuru');
   await maker.getByRole('checkbox', { name: /We take the same flight/ }).check();
@@ -58,6 +61,7 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
   await friend.getByRole('button', { name: 'Finish' }).click();
   await friend.getByRole('button', { name: 'See my trip' }).click();
   await expect(friend.getByRole('heading', { name: 'Hills <b>weekend</b>', level: 1 })).toBeVisible();
+  await expect(friend.getByRole('link', { name: 'Andrew Coelho' })).toBeVisible();
   await noFaults(friend, 'a trip without flights');
   await friend.getByRole('link', { name: 'Stays', exact: true }).click();
   await expect(friend.getByText('No stays to vote on here yet.')).toBeVisible();

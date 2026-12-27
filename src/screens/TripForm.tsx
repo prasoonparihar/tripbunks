@@ -3,7 +3,7 @@ import { ArrowUp, Minus, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { addDays } from '../../shared/itinerary';
 import { CURRENCIES } from '../../shared/money';
-import { EMPTY_PLACE, MAX_CHECKLIST, MAX_NIGHTS, MAX_PLACES, PICTURES, movePlaceUp, removePlace, type PlaceInput, type PlanInput, type TogetherInput } from '../../shared/plan';
+import { EMPTY_PLACE, MAX_CHECKLIST, MAX_NIGHTS, MAX_PLACES, PICTURES, movePlaceUp, nextPicture, removePlace, type PlaceInput, type PlanInput, type TogetherInput } from '../../shared/plan';
 import { isDate } from '../../shared/trip';
 import { count, longDay } from '../../shared/words';
 import { photo } from '../lib/look';
@@ -91,7 +91,7 @@ function Places({ input, onChange, errors, booked }: Props) {
       </ol>
       {errors.places && <Wrong text={errors.places} />}
       {input.places.length < MAX_PLACES && (
-        <button type="button" className="button button-quiet" onClick={() => onChange({ ...input, places: [...input.places, { ...EMPTY_PLACE, picture: PICTURES[input.places.length % PICTURES.length]!.id }] })}>
+        <button type="button" className="button button-quiet" onClick={() => onChange({ ...input, places: [...input.places, { ...EMPTY_PLACE, picture: nextPicture(input.places) }] })}>
           <Plus size={18} aria-hidden="true" /> Add a place
         </button>
       )}
@@ -129,15 +129,23 @@ function Place({ place, index, errors, canAddNight, isBooked, onChange, onMoveUp
           </button>
         </span>
       </div>
-      <div className="pictures" role="radiogroup" aria-label={`Photo for ${called}`}>
-        {PICTURES.map((p) => (
-          <label key={p.id}>
-            <input type="radio" name={`picture-${index}`} checked={place.picture === p.id} onChange={() => onChange({ picture: p.id })} />
-            <img src={photo(p.id, 'card')} alt="" />
-            <span>{p.label}</span>
-          </label>
-        ))}
-      </div>
+      <details className="picture-choice">
+        <summary>
+          <img src={photo(place.picture, 'card')} alt="" />
+          <span>
+            Photo <small>{PICTURES.find((p) => p.id === place.picture)?.label ?? 'Pick one'}</small>
+          </span>
+        </summary>
+        <div className="pictures" role="radiogroup" aria-label={`Photo for ${called}`}>
+          {PICTURES.map((p) => (
+            <label key={p.id}>
+              <input type="radio" name={`picture-${index}`} checked={place.picture === p.id} onChange={() => onChange({ picture: p.id })} />
+              <img src={photo(p.id, 'card')} alt="" loading="lazy" />
+              <span>{p.label}</span>
+            </label>
+          ))}
+        </div>
+      </details>
       <Field label="Airports" hint="codes like BKK, if anyone flies there" error={error('airports')}>
         <input value={place.airports} maxLength={60} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => onChange({ airports: e.target.value.toUpperCase() })} />
       </Field>

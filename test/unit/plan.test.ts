@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO } from '../../shared/demo';
 import { nightsOfTrip } from '../../shared/itinerary';
-import { EMPTY_PLAN, buildPlan, movePlaceUp, mustCheckAgain, removePlace, toInput, type PlanInput } from '../../shared/plan';
+import { EMPTY_PLACE, EMPTY_PLAN, PICTURES, buildPlan, movePlaceUp, mustCheckAgain, nextPicture, removePlace, toInput, type PlanInput } from '../../shared/plan';
 import { group, person } from './people';
 
 let n = 0;
@@ -101,4 +101,10 @@ describe('removing and moving places in the form', () => {
     expect(names(movePlaceUp(demo(), 0))).toEqual(names(demo()));
     expect(movePlaceUp(demo({ together: null }), 1).together).toBeNull();
   });
+});
+
+it('gives each new place a photo that is not used yet', () => {
+  expect(nextPicture([])).toBe('pattaya');
+  expect(nextPicture(demo().places)).toBe('coast-road');
+  expect(nextPicture(PICTURES.map((p) => ({ ...EMPTY_PLACE, picture: p.id })))).toBe('pattaya');
 });
