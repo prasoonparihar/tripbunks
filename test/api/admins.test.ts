@@ -207,7 +207,8 @@ describe('the list of changes', () => {
       'Priya chose Stay pat-1 for Pattaya',
       "Priya became an admin with the owner's link",
     ]);
-    for (const secret of ['example.com', '4455', 'Made Up Road', code]) expect(JSON.stringify(lines)).not.toContain(secret);
+    // Not the times: their digits can match the door code by chance.
+    for (const secret of ['example.com', '4455', 'Made Up Road', code]) expect(JSON.stringify(lines.map(({ who, what }) => [who, what]))).not.toContain(secret);
   });
 
   it('does not list a change that was refused, and keeps the newest 200', async () => {

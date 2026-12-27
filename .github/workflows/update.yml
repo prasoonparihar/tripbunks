@@ -1,0 +1,33 @@
+# For your own copy: brings in the newest release when you press "Run workflow". It never runs by itself.
+name: Update TripBunks
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: I have downloaded a backup from my site's owner page
+        type: boolean
+        required: true
+      replace:
+        description: Replace files I changed with the new ones
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    if: github.repository != 'prasoonparihar/tripbunks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ !inputs.backup }}
+        run: echo "Download a backup first, then tick the box." && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          REPLACE: ${{ inputs.replace && '--replace' || '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/update.mjs $REPLACE
+          git push

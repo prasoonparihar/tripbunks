@@ -151,3 +151,10 @@ export function isWebLink(text: string): boolean {
     return false;
   }
 }
+
+/** What the site's owner sees after the setup password. */
+export interface SiteState {
+  /** Opens the first trip, or the form for making it. */
+  code: string;
+  trips: { id: string; name: string; code: string; archived: boolean }[];
+}

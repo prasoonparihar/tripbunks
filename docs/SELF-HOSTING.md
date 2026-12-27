@@ -2,7 +2,7 @@
 
 This guide takes you from a new Cloudflare account to a private site for your group.
 
-Your copy belongs to you. The answers and tickets are stored in your Cloudflare account, and this project's maintainers have no access to them. That also makes you responsible for them: keep the account safe, and [delete everything](#after-the-trip-delete-everything-not-tested) after the trip.
+Your copy belongs to you. The answers and tickets are stored in your Cloudflare account, and this project's maintainers have no access to them. That also makes you responsible for them: keep the account safe, and [delete everything](#delete-the-whole-site-not-tested) after the trip.
 
 <!-- DEPLOY BUTTON: reserved for a "Deploy to Cloudflare" button. Not available yet. Add it only after it has been tested from a new account. -->
 
@@ -36,7 +36,7 @@ Friends never need an app or an account. They open the link in a browser and cho
 | Someone with the group link | Names, travel dates and times, nights, stays and votes |
 | Someone signed in and approved | The above, booking details, and their own flight numbers, note and tickets |
 | Admins | Everything on the site, including all tickets |
-| Anyone with the owner's link | Nothing at first, but they can make themselves an admin |
+| Anyone with the setup password | Every trip's name and link, and a backup of everything except PINs and ticket files. They can make themselves an admin |
 | Whoever controls the Cloudflare account | Everything stored, except the PINs themselves, which are kept as a keyed hash |
 | This project's maintainers | Nothing |
 
@@ -126,39 +126,27 @@ npm test
 npm run deploy
 ```
 
-This builds the site, makes the tables and puts it online with an empty database. The site stays closed until you set the secrets in the next step.
+This builds the site, makes the tables and puts it online with an empty database. The site stays closed until you choose a password in the next step.
 
 Only if you are loading from files, also run `npm run seed:live`, once. If there are already people in the database, it changes nothing.
 
-## 7. Set the three secrets (not tested)
+## 7. Choose your setup password (not tested)
 
-| Secret | What it is |
-| --- | --- |
-| `GROUP_CODE` | The secret part of the link you send to the group |
-| `ORGANISER_CODE` | The secret part of the owner's link, which is only for you |
-| `SESSION_SECRET` | Signs the cookies and protects the PINs. Nobody types it. |
-
-Run this three times to make three different values. Save them in a password manager:
+The first deploy makes the site's signing key by itself, as the secret `SESSION_SECRET`. You choose one thing, a password of 12 characters or more. Save it in a password manager. Wrangler asks for it, so it does not end up in your shell history:
 
 ```sh
-openssl rand -hex 32
+npx wrangler secret put SETUP_PASSWORD
 ```
 
-Then store each one. Wrangler asks for the value, so it does not end up in your shell history:
+Anyone who has this password can become an admin of every trip and download every answer. If the site says "This site is not set up yet", the page names the secret that is missing.
 
-```sh
-npx wrangler secret put GROUP_CODE
-npx wrangler secret put ORGANISER_CODE
-npx wrangler secret put SESSION_SECRET
-```
-
-Do not reuse the values from `.dev.vars`. If the site says "This site is not set up yet", a secret is missing, still an example value, or too short: the codes need at least 12 characters and `SESSION_SECRET` needs 24.
+**If your copy has `GROUP_CODE` and `ORGANISER_CODE`,** it was set up with an earlier version. It keeps working as it is, and the owner's page accepts the value of `ORGANISER_CODE` as the password.
 
 ## 8. Check it, then send the link
 
-1. Open `https://NAME.YOUR-ACCOUNT.workers.dev`. In a private window it should say you need the group link.
-2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. On an empty site you fill in "Make your trip", with your name and a PIN. If you loaded files, pick your own name, choose a PIN and press "Become an admin". Either way you should land on the Organise tab. Keep this link to yourself.
-3. Open `https://NAME.YOUR-ACCOUNT.workers.dev/t/GROUP_CODE` in a private window. You should see the trip and its names, but no Organise tab.
+1. Open `https://NAME.YOUR-ACCOUNT.workers.dev`. It should say you need the group link.
+2. Press "I run this site" and type your setup password. Press "Make a trip" and fill in "Make your trip", with your name and a PIN. If you loaded files, open the trip instead, pick your own name, choose a PIN and press "Become an admin". Either way you should land on the Organise tab.
+3. Copy the group link from the Organise tab and open it in a private window. You should see the trip and its names, but no Organise tab.
 4. In the Organise tab, copy the invitation or send it by WhatsApp to a private group chat. It contains the group link.
 
 Until you finish step 2, the group link says there is no trip yet, or that it isn't ready.
@@ -171,18 +159,25 @@ Ask people to set their PIN soon. Until they do, anyone with the link can take t
 
 The same site can run as a Pages project, with a `pages.dev` address. Put the ids in `pages/wrangler.jsonc` as well, and use `npm run deploy:pages`. Create the project first, and set the secrets with `npx wrangler pages secret put NAME --project-name PROJECT`. With Wrangler 4.177, `npx wrangler pages project create` made a Worker unless `--force` was added, so check in the dashboard that you got a Pages project. For a new site, the Worker above is simpler.
 
-## Update (not tested)
+## Update (not tested on a live site)
 
-Make a [backup](#back-up-not-tested) first. Then get the new code, keeping your own changes, and run:
+Download a [backup](#back-up) first. The new version is on the owner's page and on the [releases page](https://github.com/prasoonparihar/tripbunks/releases). Updates never happen by themselves.
+
+**On your computer**, with your own changes committed:
 
 ```sh
+node scripts/update.mjs
 npm ci
 npm run check
 npm test
 npm run deploy
 ```
 
-`npm run deploy` also applies new database changes. To change a link code, run its `secret put` command again. A new `GROUP_CODE` stops the old link. A new `ORGANISER_CODE` stops the old owner's link, and admins stay admins. A new `SESSION_SECRET` signs out everyone and makes every PIN stop working. You would have to open the owner's link, choose a new PIN, become an admin again and reset the others.
+The first line brings in the newest release and keeps your database ids. If you and the release changed the same file, it stops, names the file and changes nothing.
+
+**In the browser**, if your copy is on GitHub and Cloudflare builds it from there: open your copy on GitHub, then Actions, "Update TripBunks", "Run workflow". We have tested the script it runs, but not the button on a real copy.
+
+`npm run deploy` also applies new database changes. To change your setup password, run its `secret put` command again. Admins stay admins. Never change `SESSION_SECRET`: it signs out everyone and makes every PIN stop working.
 
 Coming from a version without named admins? After updating, open your organiser link once more, sign in and press "Become an admin". Nobody is an admin until you do. Everyone's answers stay.
 
@@ -190,15 +185,17 @@ Coming from a version that held a single trip? Your trip becomes the first one, 
 
 This version also lets admins edit the trip on the site. Checklist ticks and prices carry over by themselves. A trip that was never edited still follows `shared/demo.ts`, so keep your version of that file until you have opened "Edit the trip" and saved once.
 
-## Back up (not tested)
+## Back up
 
-```sh
-npx wrangler d1 export DB --remote --output backup.sql
-```
+Open your site, press "I run this site" (or open `/#site`), and press "Download a backup". The file holds every trip: names, flights, notes, votes, stays and booking details. Store it somewhere private, and never commit it. PINs and ticket files are not in it, so ask people to keep their original tickets.
 
-The file holds everyone's names, flights and notes. Store it somewhere private, and never commit it. Git ignores `.sql` files outside `migrations/`.
+To restore, set up a new empty copy, open the same page and choose the file. A backup never goes into a site that already has a trip. After restoring:
 
-This does not include ticket files. Ask people to keep their originals.
+1. Trips have new links. The owner's page lists them.
+2. Open each trip from there, pick your name, press "No code? Choose a new PIN" and become its admin again.
+3. Everyone else who had a PIN needs a code from their admin, from the Organise tab. Until then nobody can take their name.
+
+There is also a command for a full copy of the database, with the PINs in their protected form **(not tested)**: `npx wrangler d1 export DB --remote --output backup.sql`.
 
 D1 can also go back in time. The free plan covers the last 7 days ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Restoring overwrites the live database:
 

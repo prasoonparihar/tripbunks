@@ -14,6 +14,7 @@ import { Done } from './screens/Done';
 import { EditStay } from './screens/EditStay';
 import { EditTrip, MakeTrip, NewTrip } from './screens/EditTrip';
 import { Flow, STEPS, type Step } from './screens/Flow';
+import { Site } from './screens/Site';
 import { Organise } from './screens/Organise';
 import { Stays } from './screens/Stays';
 import { Trip } from './screens/Trip';
@@ -72,6 +73,16 @@ function OtherTrips() {
 }
 
 export function App() {
+  const [onSite, setOnSite] = useState(location.hash === '#site');
+  useEffect(() => {
+    const changed = () => setOnSite(location.hash === '#site');
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  return onSite ? <Site /> : <TripSite />;
+}
+
+function TripSite() {
   const { trip, problem, refresh } = useTrip();
   const title = trip && `${trip.plan.name}, ${dateRange(firstDay(trip.plan), lastDay(trip.plan))}`;
   useEffect(() => {
@@ -123,6 +134,13 @@ export function App() {
               <h2>{needsLink ? 'You need the group link' : "This didn't load"}</h2>
               <p className="glass-text">{problem.message}</p>
               {needsLink && <OtherTrips />}
+              {needsLink && (
+                <p className="glass-text">
+                  <a className="text-button" href="#site">
+                    I run this site
+                  </a>
+                </p>
+              )}
               {!needsLink && (
                 <button type="button" className="button button-light" onClick={() => void refresh()}>
                   Try again

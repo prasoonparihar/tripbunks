@@ -15,6 +15,8 @@ concurrency:
 jobs:
   checks:
     name: Types, tests and build
+    # Only here, so your own copy doesn't use up its free minutes.
+    if: github.repository == 'prasoonparihar/tripbunks'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,6 +34,8 @@ jobs:
 
   browser:
     name: Browser tests
+    # Only here, so your own copy doesn't use up its free minutes.
+    if: github.repository == 'prasoonparihar/tripbunks'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

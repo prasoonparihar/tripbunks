@@ -1,5 +1,5 @@
 # TripBunks
-A self-hosted website for planning one group trip: friends confirm flights and nights, add tickets and vote on stays. It works out who needs a bed where and what each person owes.
+A self-hosted website for planning group trips: friends confirm flights and nights, add tickets and vote on stays. It works out who needs a bed where and what each person owes.
 
 ## Stack
 TypeScript, React, Vite, Cloudflare Workers with D1 (answers) and KV (tickets), Vitest, Playwright. Tickets are read on the phone with pdf.js and Tesseract.
@@ -35,8 +35,8 @@ Do yourself: install, tests, `wrangler d1 create`, `wrangler kv namespace create
 
 Leave to the person:
 - Making the Cloudflare account, `npx wrangler login`, and accepting any terms.
-- Making and storing the three secrets in step 7, in their own terminal. The secrets are the links to the trip, so never ask for them in the chat, print them or commit them.
-- Opening the owner's link and filling in "Make your trip".
+- Choosing the setup password in step 7, in their own terminal. It opens every answer on the site, so never ask for it in the chat, print it or commit it. The deploy script makes the other secret.
+- Opening the site, pressing "I run this site" and filling in "Make your trip".
 
 Ask first, every time:
 - Before `npm run deploy`, and before creating anything in their account.

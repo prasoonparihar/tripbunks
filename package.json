@@ -25,7 +25,7 @@
     "db:local": "wrangler d1 migrations apply DB --local && node scripts/seed.mjs --local",
     "db:live": "wrangler d1 migrations apply DB --remote",
     "seed:live": "node scripts/seed.mjs --remote",
-    "deploy": "npm run build && npm run db:live && wrangler deploy",
+    "deploy": "npm run build && npm run db:live && wrangler deploy && node scripts/secret.mjs",
     "build:pages": "node scripts/pages.mjs",
     "deploy:pages": "npm run check && npm test && node scripts/pages.mjs && wrangler pages deploy --cwd pages --branch main --commit-dirty=true",
     "types": "wrangler types --include-env=false worker-configuration.d.ts"
@@ -54,14 +54,8 @@
   },
   "cloudflare": {
     "bindings": {
-      "GROUP_CODE": {
-        "description": "Secret part of the link you send the group. Letters and numbers only, at least 12. Make one with `openssl rand -hex 16`."
-      },
-      "ORGANISER_CODE": {
-        "description": "Secret part of the owner's link, which makes someone an admin. At least 12 characters, and different from GROUP_CODE. Make one with `openssl rand -hex 16`."
-      },
-      "SESSION_SECRET": {
-        "description": "Signs sign-in cookies and protects PINs. At least 24 characters. Make one with `openssl rand -hex 16`. The site stays closed while any of these three is still 'changeme'."
+      "SETUP_PASSWORD": {
+        "description": "A password you choose, with 12 characters or more. You type it once to set up your site. Save it in your password manager. The site stays closed while this is still 'changeme'."
       },
       "DB": {
         "description": "Everyone's answers. It starts empty."

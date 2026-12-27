@@ -11,7 +11,7 @@ import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
 import type { ArrivalChoice, CityId, Flight, Leg, Need, Traveller, VoteValue } from '../shared/types';
 import { acceptInvite, becomeAdmin, inviteAdmin, isListed, log, nameOf, recentActivity, removeAdmin, type Member } from './admins';
-import { isOwner, isSetUp, newResetCode, ownerCookie, pinMac, resetMac, sameSecret } from './auth';
+import { isOwner, missingCodes, newResetCode, ownerCookie, pinMac, resetMac, sameSecret, withCodes } from './auth';
 import { CSP } from './csp';
 import { loadTraveller, loadTrip } from './db';
 import type { Env } from './env';
@@ -19,6 +19,7 @@ import { MAX_PEOPLE, MAX_WAITING, addMember, newProfile, readName, readPin, tidy
 import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
+import { enterPassword, makeBackup, restoreBackup, siteState } from './site';
 import { addStay, changeStay, hideStay, removeStay } from './stays';
 import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
 import { changePlan, makeFirstTrip, openTrip, type Trip } from './trips';
@@ -485,6 +486,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
     const done = path[1] && path[2] === 'undo-delete' && request.method === 'POST' ? await undoDelete(env, phone, path[1]) : request.method === 'GET' && !path[1] ? await tripsOnPhone(env, phone) : null;
     if (done) return json(done, 200, cookies[0] ? { 'Set-Cookie': cookies[0] } : {});
   }
+  if (path[0] === 'site' && code !== null) return site(request, env, path[1]);
   const opened = await openTrip(request, env, code ?? '');
   if (!opened) {
     if (!(await isOwner(request, env))) throw new Problem(503, "This site is running, but it has no trip in it yet. Whoever runs it can make one with the owner's link.");
@@ -501,6 +503,20 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
   }
   for (const line of visitor.cookies) reply.headers.append('Set-Cookie', line);
   return reply;
+}
+
+/** The owner's page. Everything but the password needs the owner's cookie, which lasts an hour. */
+async function site(request: Request, env: Env, what: string | undefined): Promise<Response> {
+  const method = request.method;
+  if (what === 'enter' && method === 'POST') {
+    const cookie = await enterPassword(request, env);
+    return json(await siteState(env), 200, { 'Set-Cookie': cookie });
+  }
+  if (!(await isOwner(request, env))) throw new Problem(401, 'Enter the setup password.');
+  if (!what && method === 'GET') return json(await siteState(env));
+  if (what === 'backup' && method === 'GET') return json(await makeBackup(env));
+  if (what === 'restore' && method === 'POST') return json(await restoreBackup(request, env));
+  throw new Problem(404, 'Nothing here.');
 }
 
 async function route(request: Request, env: Env, ctx: ExecutionContext, [area, id, extra]: string[], trip: Trip, visitor: Visitor): Promise<Response> {
@@ -593,13 +609,24 @@ async function page(env: Env, url: URL): Promise<Response> {
   return out;
 }
 
+/** For the owner, whose first deploy may have left a secret out. The names are public. Nothing here says what is in them. */
+const notSetUp = (missing: string[]): Response =>
+  new Response(
+    `This site is not set up yet.\n\nIf you run it: open it in the Cloudflare dashboard, then Settings, then Variables and Secrets.\nMissing, too short or still an example: ${missing.join(' and ')}.\n${
+      missing.includes('SESSION_SECRET') ? 'SESSION_SECRET is any random text of 24 characters or more. Never change it later: every PIN depends on it.\n' : ''
+    }${missing.includes('SETUP_PASSWORD') ? 'SETUP_PASSWORD is yours to choose, with 12 characters or more.\n' : ''}`,
+    { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } },
+  );
+
 export default {
-  async fetch(request, env, ctx): Promise<Response> {
+  async fetch(request, given, ctx): Promise<Response> {
     const url = new URL(request.url);
     const [area, ...path] = url.pathname.split('/').filter(Boolean);
     try {
       // Without proper codes the site must open for nobody. A missing code must never match an empty one.
-      if (!isSetUp(env)) throw new Problem(503, 'This site is not set up yet.');
+      const missing = missingCodes(given);
+      if (missing.length > 0) return area === 'api' ? refusal(new Problem(503, 'This site is not set up yet.')) : notSetUp(missing);
+      const env = await withCodes(given);
       if (area === 'api') return await api(request, env, ctx, path);
       if (env.MOVED_TO) {
         return new Response(null, { status: 302, headers: { Location: `${env.MOVED_TO}${url.pathname}${url.search}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
@@ -620,5 +647,6 @@ export default {
   /** Once a day: erases trips that were deleted a week ago. */
   async scheduled(_event, env): Promise<void> {
     await eraseOldTrips(env);
+    await env.DB.prepare('DELETE FROM owner_tries').run();
   },
 } satisfies ExportedHandler<Env>;

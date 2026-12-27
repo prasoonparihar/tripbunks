@@ -24,7 +24,7 @@ The planner is made for one small group of friends who trust each other. It is n
 | Someone with the group link | A secret code in the address | Names, travel dates and times, who sleeps where, votes and stays. They can pick a name or add their own. |
 | A signed-in person | A name and a PIN | The above, plus booking details, and their own flight numbers, notes and tickets. Someone who added their own name sees no booking details until an admin approves them. |
 | An admin | Signed in, on a device where they accepted a one-time admin link or used the owner's link | Everything, including every ticket. They can change the plan, reset PINs, remove people, and add or remove admins. |
-| The site's owner | A separate secret link | Nothing until they sign in. Then they can become an admin. They can also choose a new PIN for any name, so a lone admin can't be locked out for good. |
+| The site's owner | The setup password, or a secret link on older copies | Every trip's link, and a backup of everything except PINs and ticket files. They can become an admin of any trip. They can also choose a new PIN for any name, so a lone admin can't be locked out for good. |
 
 - **Codes and cookies.** Codes are compared in constant time. The sign-in cookie is a long random number, kept in the database only as a keyed hash. It is sent only over HTTPS on a live site and hidden from page scripts. PINs are stored only as a keyed hash. Repeated wrong PINs lock a name for longer each time, and a PIN reset needs a one-time code from an admin.
 - **Trips are kept apart.** One site can hold several. Being on one, or running it, shows nothing of another, not even that it exists. A PIN reset by one trip's admin opens that trip only. Wrong PINs are also counted across all of a person's trips, so making extra trips gives no extra guesses. Changing a trip's link stops newcomers. People already signed in keep access, so remove anyone who shouldn't be there.
@@ -40,7 +40,8 @@ The planner is made for one small group of friends who trust each other. It is n
 - **The group link is the main lock.** Treat everyone who has it as a member of the trip. If it leaks, change it.
 - **PINs are a light lock between friends.** They are not a replacement for real accounts.
 - **All admins have the same power**, and any admin can remove any other, including whoever set up the trip.
-- **The owner's link always works.** Someone you remove as an admin can come back if they still have it, so change `ORGANISER_CODE` when you remove a person who knows it.
+- **The setup password always works.** Someone you remove as an admin can come back if they know it, so change `SETUP_PASSWORD` (or `ORGANISER_CODE` on older copies) when you remove a person who knows it. After 10 wrong passwords in an hour, that network has to wait.
+- **A backup file is not locked.** Anyone who gets it can read every answer in it.
 - **Files are not end-to-end encrypted.** Admins, and whoever controls the Cloudflare account, can read them.
 - **Only ticket files expire by themselves.** Names, flights, notes and votes stay in the database until you delete them.
 - **There is no built-in rate limiting** across the whole site.
@@ -49,8 +50,8 @@ The planner is made for one small group of friends who trust each other. It is n
 
 Before you share the link:
 
-- [ ] Make three different long random values for `GROUP_CODE`, `ORGANISER_CODE` and `SESSION_SECRET`, for example with `openssl rand -hex 32` run once for each. Never use the example values.
-- [ ] Store them as Cloudflare secrets. Keep `.dev.vars` and `.live.vars` out of git.
+- [ ] Choose a long setup password that you use nowhere else, and keep it in a password manager.
+- [ ] Store secrets as Cloudflare secrets. Keep `.dev.vars` and `.live.vars` out of git.
 - [ ] Use your own D1 database and KV namespace. Do not share them with a demo or test site.
 - [ ] Replace the demo people and stays. Keep your real trip data out of any public fork.
 - [ ] Set your dates in `shared/demo.ts`. Tickets are deleted a week after the last day.
@@ -60,9 +61,9 @@ Before you share the link:
 While the trip is on:
 
 - [ ] Send the group link only in a private chat, and never post a screenshot that shows the address.
-- [ ] Keep the owner's link to yourself. Do not open it on a shared device.
+- [ ] Keep the setup password and backup files to yourself. Do not use them on a shared device.
 - [ ] Ask people to hide booking references and passport numbers before they upload a ticket. The planner needs only dates, times, airports and flight numbers.
-- [ ] If a link leaks, change that code and deploy again. Changing `ORGANISER_CODE` stops the old owner's link, and admins stay admins. Changing `SESSION_SECRET` signs out everyone, including admins, and makes every saved PIN stop working. Open the owner's link to choose a new PIN and be an admin again, then reset the others.
+- [ ] If a group link leaks, change it in the Organise tab. If the setup password leaks, set a new `SETUP_PASSWORD`. Admins stay admins. Changing `SESSION_SECRET` signs out everyone, including admins, and makes every saved PIN stop working. Open the owner's link to choose a new PIN and be an admin again, then reset the others.
 - [ ] Install updates, then delete old deployments you no longer need.
 
 After the trip:

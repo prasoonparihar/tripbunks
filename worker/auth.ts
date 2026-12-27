@@ -4,7 +4,8 @@ import type { Env } from './env';
 const text = new TextEncoder();
 
 /** Shorter codes could be guessed, and placeholders are public. */
-const MIN_LENGTH = { GROUP_CODE: 12, ORGANISER_CODE: 12, SESSION_SECRET: 24 } as const;
+const MIN_LENGTH = { SETUP_PASSWORD: 12, GROUP_CODE: 12, ORGANISER_CODE: 12, SESSION_SECRET: 24 } as const;
+type Code = keyof typeof MIN_LENGTH;
 const OWNER = 'trip_owner';
 /** The owner's link only has to last long enough to pick a name and press a button. */
 const OWNER_SECONDS = 60 * 60;
@@ -21,9 +22,24 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(x!, y!);
 }
 
-/** Whether every secret has been set to something that is long enough and not a placeholder. */
-export const isSetUp = (env: Env): boolean =>
-  (Object.keys(MIN_LENGTH) as (keyof typeof MIN_LENGTH)[]).every((key) => (env[key] ?? '').length >= MIN_LENGTH[key] && !/^change-?me/i.test(env[key]));
+const isGood = (env: Env, key: Code): boolean => (env[key] ?? '').length >= MIN_LENGTH[key] && !/^change-?me/i.test(env[key]!);
+
+/** The secrets that are missing, too short or still a placeholder. A site needs a setup password, or the two codes older copies have. */
+export function missingCodes(env: Env): Code[] {
+  const older = Boolean(env.GROUP_CODE || env.ORGANISER_CODE) && !env.SETUP_PASSWORD;
+  const needed: Code[] = older ? ['GROUP_CODE', 'ORGANISER_CODE', 'SESSION_SECRET'] : ['SETUP_PASSWORD', 'SESSION_SECRET'];
+  // A code that is set has to be a good one, even next to a setup password.
+  const set = (['GROUP_CODE', 'ORGANISER_CODE'] as const).filter((key) => env[key]);
+  return [...new Set([...needed, ...set])].filter((key) => !isGood(env, key));
+}
+
+/** Works out the two link codes for a copy that only has a setup password. They can't be worked back to it. */
+export const withCodes = async (env: Env): Promise<Env> => ({
+  ...env,
+  GROUP_CODE: env.GROUP_CODE || (await sign(env.SESSION_SECRET, 'first-trip')).slice(0, 32),
+  // Changing the password ends the owner's old cookies.
+  ORGANISER_CODE: env.ORGANISER_CODE || (await sign(env.SESSION_SECRET, `owner-link:${env.SETUP_PASSWORD}`)),
+});
 
 /** PINs are stored only as a keyed hash that is useless without the server's secret. */
 export const pinMac = (env: Env, profileId: string, pin: string): Promise<string> => sign(env.SESSION_SECRET, `pin:${profileId}:${pin}`);

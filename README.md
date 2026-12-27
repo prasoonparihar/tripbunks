@@ -24,7 +24,7 @@ TripBunks is an open-source, self-hosted group trip planner. Friends or family c
 
 > Set up https://github.com/prasoonparihar/tripbunks for my group. Read AGENTS.md first. Try it on my computer, then help me put it online. Ask me before you create, deploy or delete anything.
 
-You still make the Cloudflare account, sign in and set the secret links yourself. We have not tested this from start to finish on a new account yet.
+You still make the Cloudflare account, sign in and choose a password yourself. We have not tested this from start to finish on a new account yet.
 
 **How is it different from Splitwise, Wanderlog or TREK?** It does a smaller job: it turns everyone's flights into beds needed per night and a fair share for each person, and friends need no account. For shared expenses only, use Splitwise. For maps and full itineraries, use Wanderlog, or [TREK](https://github.com/liketrek/TREK) if you want to host it yourself. [More comparisons](docs/product.md#how-it-compares).
 
@@ -64,6 +64,7 @@ You still make the Cloudflare account, sign in and set the secret links yourself
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
 - See what each person owes, in the currency stays are priced in and the one you settle up in.
 - Make and edit the trip: name, dates, places, currencies, budget, a journey you make together and the checklist. The form says who will be asked to check their nights again.
+- If you host the site: download a backup of every trip, and restore it into an empty copy.
 - Copy a trip with its places, checklist, friends and stays. Nobody's answers, prices or bookings are copied.
 - Change the group link if it leaks. Archive a trip when it is over, or delete it, with 7 days to undo that.
 - Add friends' names for them to pick.
@@ -111,13 +112,13 @@ To put it online for your group, follow [docs/SELF-HOSTING.md](docs/SELF-HOSTING
 
 ## Links and PINs
 
-There are no accounts, emails or passwords. There are two secret links, a PIN each, and one-time links for admins.
+There are no accounts, emails or passwords. There is a secret link for each trip, a PIN each, a setup password for whoever hosts the site, and one-time links for admins.
 
 | | How it works | What it allows |
 | --- | --- | --- |
 | **Group link** `/t/<code>` | Each trip has its own. The browser remembers the code and sends it with API calls. An admin can change it, which stops newcomers but not people who are signed in. | See names, travel times, nights, stays and votes. Pick a name. |
 | **Name and PIN** | The first person to pick a name sets its PIN. A cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
-| **Owner's link** `/o/<ORGANISER_CODE>` | For whoever hosts the site. It works for an hour after you open it. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
+| **Setup password** at `/#site` | For whoever hosts the site. It works for an hour after you type it. Older copies have an owner's link instead. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
 | **Admin link** | An admin makes it for one named person. It works once, for 48 hours, and only when that person is signed in. | Become an admin on that device: see everyone's details and tickets, and use the Organise tab. |
 
 - Five wrong PINs lock a name for 15 minutes. Further rounds lock it for 1 hour, 6 hours, then 24 hours. After six rounds in a row, or 40 wrong PINs across someone's trips, only an admin can open it on a new phone.
@@ -141,7 +142,7 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 - **Up to 8 places and 30 nights,** and 34 currencies.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
 - **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.
-- **One kind of admin.** All admins have the same powers. Anyone with the owner's link can become one.
+- **One kind of admin.** All admins have the same powers. Anyone with the setup password can become one.
 
 ## Contributing
 

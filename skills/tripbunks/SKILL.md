@@ -28,7 +28,7 @@ npm start
 This needs Node 22.19 or later in the 22 line, or Node 24. It prints two links that open only on this computer, and needs no account.
 
 ## Put it online
-Read `AGENTS.md` in the cloned folder, then follow `docs/SELF-HOSTING.md`. `AGENTS.md` says what to leave to the person and what to ask first. In short: they sign in to Cloudflare and set the secrets themselves, and you ask before anything is deployed or deleted.
+Read `AGENTS.md` in the cloned folder, then follow `docs/SELF-HOSTING.md`. `AGENTS.md` says what to leave to the person and what to ask first. In short: they sign in to Cloudflare and choose the setup password themselves, and you ask before anything is deployed or deleted.
 
 ## Reuse the code
 Read `docs/REUSE.md`. It lists parts that can be copied on their own, with tested examples. Keep the MIT notice.

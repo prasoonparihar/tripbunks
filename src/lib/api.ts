@@ -1,5 +1,5 @@
 /** Talks to the Worker. */
-import type { Activity, TripCard, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { Activity, SiteState, TripCard, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
 import type { PlanInput } from '../../shared/plan';
 import type { StayInput } from '../../shared/stay';
 import type { CityId, VoteValue } from '../../shared/types';
@@ -71,6 +71,13 @@ export const api = {
   /** Joins as someone already signed in on this phone. */
   join: (from: string, as: { personId: string } | { name: string } | null) => ok('POST', '/api/join', { from, ...as }),
   changePin: (pin: string) => ok('PUT', '/api/me/pin', { pin }),
+  /** For the site's owner. */
+  site: {
+    look: () => call<SiteState>('GET', '/api/site'),
+    enter: (password: string) => call<SiteState>('POST', '/api/site/enter', { password }),
+    backup: () => call<unknown>('GET', '/api/site/backup'),
+    restore: (file: Blob) => call<{ trips: number }>('POST', '/api/site/restore', file),
+  },
   leave: () => ok('POST', '/api/leave'),
   saveFlights: (flights: { in: FlightBody; out: FlightBody }) => ok('PUT', '/api/me/flights', flights),
   saveNights: (nights: NightsBody) => ok('PUT', '/api/me/nights', nights),

@@ -46,7 +46,7 @@ flowchart LR
 
 ## Requests and access
 
-Access adds up: the group link, then a name and PIN, then being an admin on this device. The owner's link is only for making the first admin, or getting back in.
+Access adds up: the group link, then a name and PIN, then being an admin on this device. The setup password (`/#site`, `worker/site.ts`) is for making the first admin, getting back in, and backups. Copies from before it have an owner's link, `/o/ORGANISER_CODE`, which does the same.
 
 ```mermaid
 sequenceDiagram
@@ -116,7 +116,7 @@ Everyone in the starting plan is approved. Someone who adds their own name is no
 More details:
 
 - The site keeps the group code in the browser's local storage, so the bare address works on the next visit.
-- If any of the three secrets is missing, too short or still a "change me" placeholder, the Worker answers every request it handles with 503. The shortest lengths are in `worker/auth.ts`.
+- A site needs `SETUP_PASSWORD` and `SESSION_SECRET`. The deploy script makes the second (`scripts/secret.mjs`) and never replaces it. `GROUP_CODE` and the owner's code are worked out from them, unless they are set, as on older copies. If one is missing, too short or still a "change me" placeholder, the Worker answers every request it handles with 503. The shortest lengths are in `worker/auth.ts`.
 - Five wrong PINs lock a name for 15 minutes, then 1, 6 and 24 hours in later rounds. After 6 rounds, or 40 wrong PINs across all of a person's trips, a new phone needs a reset. A correct PIN starts again from the beginning.
 - `trip_phone` holds a long random number and nothing else. The database keeps only a keyed hash of it, with the trips that phone may open and who it is on each.
 - Resetting a PIN closes that place on that trip, on every phone. The one-time code lasts 48 hours and allows 10 tries, and works even while the name is locked. Whoever uses it gets a new profile with that one trip. The older profile keeps its PIN and its other trips, so an admin of one trip can never reach another.
@@ -212,6 +212,8 @@ Every column is in `migrations/`, from `0005_trips.sql` on.
 
 - **One site can hold several trips.** `worker/several.ts` lists, starts, copies, archives and deletes them. A trip opens with its group link, or on a phone that is signed in to it, so changing the link (`trips.link_version`) only stops newcomers. `GROUP_CODE` opens the first trip until its link is changed.
 - **Joining the next trip.** A phone signed in to one trip can join another with the same profile. The site only tells that phone who it is signed in as.
+- **Backups.** `shared/backup.ts` lists every column that goes in, and a test fails if a new column is in neither list. Restoring is one transaction into a site with no trips. People who had a PIN come back locked until an admin gives them a code.
+- **Updates.** `scripts/update.mjs` compares a copy with the release it came from, and stops if a file was changed on both sides. `.github/workflows/update.yml` runs it by hand.
 - **Archiving and deleting.** An archived trip refuses every change except signing in, resetting a PIN, opening it again and deleting it. A deleted trip closes at once and is erased 7 days later, with its ticket files, by a daily job (`triggers` in `wrangler.jsonc`) or when someone starts or deletes a trip.
 - **Making and editing a trip.** `buildPlan` in `shared/plan.ts` turns the form into a plan or a list of problems. The browser uses it to show mistakes, and the Worker runs it again before saving. Two admins editing at once cannot overwrite each other: the second is told to reopen the form. A booked place can't be removed, and a currency can't change once amounts are typed in it.
 - **Adding and editing stays.** `buildStay` in `shared/stay.ts` checks the form in the browser and again in the Worker. Links lose their tracking codes, and two links to one place count as the same. Nothing opens the link. `stays.revision` stops two people overwriting each other. `stays.changes` goes up when the price, beds or link change, and a vote remembers the number it was made at. A price is refused if the dates or currency changed while it was being typed.
@@ -277,6 +279,10 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `GET /api/trip` | Group link | The whole trip, with private details removed as shown above |
 | `POST /api/set-up` | Owner's cookie, on a site with no trip | Make the first trip and become its admin |
 | `POST /api/claim` | Group link | Sign in, set a first PIN, use a reset code, or add a new name. With the owner's cookie, also replace a PIN |
+| `POST /api/site/enter` | The setup password, 10 tries an hour for each network | Owner's cookie for an hour, and every trip's link |
+| `GET /api/site` | Owner's cookie | Every trip's link |
+| `GET /api/site/backup` | Owner's cookie | Everything except PINs, sign-ins and ticket files |
+| `POST /api/site/restore` | Owner's cookie, on a site with no trips | Put a backup back |
 | `GET /api/trips` | Any phone | The trips this phone is signed in to. Needs the header, with any value |
 | `POST /api/trips/:id/undo-delete` | A phone where they are that trip's admin | Bring back a trip deleted in the last 7 days |
 | `POST /api/new-trip` | Signed in and approved | Start a trip as its admin, with friends and stays from this one |

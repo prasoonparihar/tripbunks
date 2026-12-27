@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { CODES } from './codes';
 import { GROUP, OWNER, noFaults, phone } from './helpers';
 
 /** Runs on a site with nothing in it, as it is straight after installing. */
@@ -176,4 +178,26 @@ test('a second trip: copied, joined with one tap, given a new link, archived, de
   await expect(friend.getByRole('link', { name: /Open Hills/ })).toBeVisible();
   await maker.getByRole('button', { name: 'Undo deleting Hills again' }).click();
   await expect(maker.getByRole('link', { name: /Hills again/ })).toBeVisible();
+});
+
+test("the owner gets in with the setup password and downloads a backup", async ({ browser }) => {
+  const owner = await phone(browser, '/');
+  await owner.emulateMedia({ reducedMotion: 'reduce' });
+  await owner.getByRole('link', { name: 'I run this site' }).click();
+  await noFaults(owner, 'the setup password');
+  await owner.getByLabel(/^Setup password/).fill('not the password');
+  await owner.getByRole('button', { name: 'Continue' }).click();
+  await expect(owner.getByText('Wrong password.')).toBeVisible();
+  await owner.getByLabel(/^Setup password/).fill(CODES.ORGANISER_CODE);
+  await owner.getByRole('button', { name: 'Continue' }).click();
+  await expect(owner.getByRole('heading', { name: 'Every trip on this site' })).toBeVisible();
+  await noFaults(owner, "the owner's page");
+  const waiting = owner.waitForEvent('download');
+  await owner.getByRole('button', { name: 'Download a backup' }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toMatch(/^tripbunks-backup-.*\.json$/);
+  const backup = JSON.parse(readFileSync(await file.path(), 'utf8')) as { app: string; tables: { trips: unknown[] } };
+  expect([backup.app, backup.tables.trips.length > 0]).toEqual(['tripbunks', true]);
+  await owner.getByRole('main').getByRole('link').first().click();
+  await expect(owner.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
 });

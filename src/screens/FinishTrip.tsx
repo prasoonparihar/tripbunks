@@ -78,6 +78,9 @@ export function FinishTrip({ trip, refresh, onDeleted }: { trip: TripState; refr
           Delete the trip
         </button>
       )}
+      <p className="hint">
+        Do you run this site? <a href="#site">Backups and version</a>
+      </p>
     </section>
   );
 }
