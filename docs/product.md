@@ -24,13 +24,13 @@ It is not for travel agents, public events or solo travel diaries.
 - Friends open a private link, pick their name and set a PIN. There is no account or app.
 - They add flights by hand or from a ticket, which is read on their own phone.
 - It works out the beds needed each night from everyone's flights and answers.
-- They vote on places to stay.
+- Anyone approved can add a place to stay from a link, and everyone votes. A vote is flagged if the price or beds change afterwards.
 - Whoever sets up the trip is the first admin. Admins add and remove each other with one-time links, and can see who changed what.
 - An admin approves anyone who adds their own name.
 - It splits each night's cost between the people there that night, to the smallest coin.
 - Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
 
-**Current limit:** a trip can be made and edited on the site, but stays still come from a file, and a site holds one trip.
+**Current limit:** a site holds one trip, and putting it online needs some commands.
 
 ## How it compares
 
@@ -60,7 +60,7 @@ These are plans, not promises. There are no dates. Only the steps marked done ar
 1. **Safer setup (done).** A new live site starts empty. The demo trip is only for trying it on your computer.
 2. **Admins (done).** Whoever sets up the trip becomes the first admin. Any admin can add or remove others.
 3. **Edit the trip on the site (done).** Name, places, dates and currencies, with no code.
-4. **Add places to stay.** Anyone in the group can paste a link and fill in the details. Prices are what someone saw, not live prices.
+4. **Add places to stay (done).** Anyone in the group can paste a link and fill in the details. Prices are what someone saw, not live prices.
 
 ### Then: plan together
 

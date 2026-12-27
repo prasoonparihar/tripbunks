@@ -64,7 +64,7 @@ export const EMPTY_PLACE: PlaceInput = { city: null, name: '', nights: 2, pictur
 export const EMPTY_PLAN: PlanInput = { name: '', start: '', places: [EMPTY_PLACE], priceCurrency: 'INR', payCurrency: 'INR', budget: '', together: null, checklist: [] };
 
 /** One line of plain text, or null if it is empty or too long. */
-function line(value: unknown, longest: number): string | null {
+export function line(value: unknown, longest: number): string | null {
   const text = typeof value === 'string' ? value.normalize('NFC').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim() : '';
   return text !== '' && text.length <= longest ? text : null;
 }

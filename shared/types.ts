@@ -51,6 +51,8 @@ export interface Vote {
   personId: string;
   stayId: string;
   value: VoteValue;
+  /** The price, the beds or the link have changed since. */
+  outdated?: true;
 }
 
 export interface Stay {
@@ -71,4 +73,10 @@ export interface Stay {
   checkedOn: string;
   goodToKnow: string[];
   watchOut: string[];
+  /** Null for stays that came with the trip, or once the person has left it. */
+  addedBy: string | null;
+  /** Who saw the listed price, on checkedOn. */
+  checkedBy: string | null;
+  /** New with every save. Sent back when editing, so nobody's change is overwritten. */
+  revision: string;
 }

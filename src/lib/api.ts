@@ -1,6 +1,7 @@
 /** Talks to the Worker. */
 import type { Activity, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
 import type { PlanInput } from '../../shared/plan';
+import type { StayInput } from '../../shared/stay';
 import type { CityId, VoteValue } from '../../shared/types';
 
 const CODE_KEY = 'trip-code';
@@ -61,6 +62,9 @@ export const api = {
   saveNights: (nights: NightsBody) => ok('PUT', '/api/me/nights', nights),
   savePrefs: (prefs: Prefs) => ok('PUT', '/api/me/prefs', prefs),
   vote: (stayId: string, value: VoteValue | null) => ok('PUT', '/api/me/vote', { stayId, value }),
+  addStay: (city: CityId, pricedFor: string, stay: StayInput) => call<{ id: string }>('POST', '/api/stays', { city, pricedFor, stay }),
+  changeStay: (id: string, revision: string, pricedFor: string, stay: StayInput) => ok('PUT', `/api/stays/${id}`, { revision, pricedFor, stay }),
+  removeStay: (id: string) => ok('DELETE', `/api/stays/${id}`),
   addTicket: (file: Blob) => call<{ id: string }>('POST', '/api/tickets', file),
   removeTicket: (id: string) => ok('DELETE', `/api/tickets/${id}`),
   organise: {
@@ -74,6 +78,7 @@ export const api = {
     resetPin: (personId: string) => call<{ code: string }>('POST', '/api/organise/pin-reset', { personId }),
     remove: (personId: string) => ok('DELETE', `/api/organise/people/${personId}`),
     quote: (stayId: string, quote: number | null) => ok('PUT', `/api/organise/quote/${stayId}`, { quote }),
+    hideStay: (stayId: string, hidden: boolean) => ok('PUT', `/api/organise/stays/${stayId}`, { hidden }),
     admins: {
       invite: (personId: string) => call<{ code: string }>('POST', '/api/organise/admins', { personId }),
       remove: (personId: string) => ok('DELETE', `/api/organise/admins/${personId}`),

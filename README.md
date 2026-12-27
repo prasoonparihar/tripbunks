@@ -18,7 +18,7 @@ TripBunks is an open-source, self-hosted group trip planner. Friends or family c
 
 ## Common questions
 
-**Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. Two gaps remain: stays to vote on still come from a file, and putting the site online means typing some commands. See [Limits](#limits).
+**Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. One gap remains: putting the site online means typing some commands. See [Limits](#limits).
 
 **Can an AI assistant set it up for me?** It can do most of the typing. Open a coding agent that can run commands, such as Claude Code, Codex or Cursor, and paste this:
 
@@ -47,7 +47,8 @@ You still make the Cloudflare account, sign in and set the secret links yourself
 - Confirm which cities or nights you are joining. The first answer is worked out from your flights.
 - Say how you like to sleep, and leave a note that only the admins see.
 - See who lands, leaves and sleeps where, day by day.
-- Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me".
+- Add a place to stay from an Airbnb, Booking.com or any other link. You type in the beds and price, and everyone sees who added it.
+- Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me". If the price or beds change later, you are asked to check your vote.
 - Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
 - Tick off the trip's checklist, such as passport, visa or insurance.
 
@@ -57,6 +58,7 @@ You still make the Cloudflare account, sign in and set the secret links yourself
 - See who changed what.
 - See who has not finished, with a message ready to copy or send on WhatsApp.
 - See beds needed per night: confirmed, not sure and no reply yet.
+- Edit any stay, or take it off the list and put it back with its votes.
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
 - See what each person owes, in the currency stays are priced in and the one you settle up in.
 - Make and edit the trip: name, dates, places, currencies, budget, a journey you make together and the checklist. The form says who will be asked to check their nights again.
@@ -126,7 +128,8 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 ## Limits
 
 - **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for making a second one yet.
-- **Stays come from a file.** They can only be added in `seed/trip.json`, before the site has a trip. A trip made on the site has no stays to vote on yet.
+- **Stay details are typed by hand.** The site never opens the links, because booking sites don't allow it. Prices are what someone saw on a date, not live prices, and the picture is of the place, not the stay.
+- **Up to 30 stays,** with 5 from each person who isn't an admin.
 - **Twelve photos to choose from.** You can't upload your own yet.
 - **Transfer times, places nearby and emergency numbers** are only there for the demo's places.
 - **Up to 8 places and 30 nights,** and 34 currencies.

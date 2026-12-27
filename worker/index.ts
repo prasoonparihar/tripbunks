@@ -18,6 +18,7 @@ import type { Env } from './env';
 import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
+import { addStay, changeStay, hideStay, removeStay } from './stays';
 import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
 import { changePlan, makeFirstTrip, openTrip, type Trip } from './trips';
 
@@ -307,7 +308,7 @@ async function saveVote(request: Request, env: Env, trip: Trip, me: string): Pro
   const body = await readJson<{ stayId: string; value: VoteValue | null }>(request);
   const value = body.value ?? null;
   if (typeof body.stayId !== 'string' || (value !== null && !oneOf(VOTES, value))) refuse();
-  const stay = await env.DB.prepare('SELECT city FROM stays WHERE id = ? AND trip_id = ?').bind(body.stayId!, trip.id).first<{ city: CityId }>();
+  const stay = await env.DB.prepare('SELECT city FROM stays WHERE id = ? AND trip_id = ? AND hidden = 0').bind(body.stayId!, trip.id).first<{ city: CityId }>();
   if (!stay) throw new Problem(404, 'That stay is not on the list any more. Refresh the page.');
   const stop = await env.DB.prepare('SELECT booked_count FROM stops WHERE trip_id = ? AND city = ?').bind(trip.id, stay.city).first<{ booked_count: number | null }>();
   if (stop?.booked_count != null) throw new Problem(409, `${stopFor(trip.plan, stay.city).name} is booked, so voting has closed.`);
@@ -321,7 +322,7 @@ async function saveVote(request: Request, env: Env, trip: Trip, me: string): Pro
   if (!planFor(trip.plan, person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
     throw new Problem(403, `You're not staying in ${stopFor(trip.plan, stay.city).name}, so this one is up to the others.`);
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO votes (trip_id, member_id, stay_id, value) VALUES (?, ?, ?, ?)').bind(trip.id, me, body.stayId!, value).run();
+  await env.DB.prepare('INSERT OR REPLACE INTO votes (trip_id, member_id, stay_id, value, changes_seen) SELECT trip_id, ?, id, ?, changes FROM stays WHERE id = ? AND trip_id = ?').bind(me, value, body.stayId!, trip.id).run();
   return json({ ok: true });
 }
 
@@ -353,7 +354,7 @@ async function saveStop(request: Request, env: Env, trip: Trip, me: string, city
     done.push(`chose ${known!.name} to book ${place}`);
   }
   if (body.chosenStayId !== undefined) {
-    const known = body.chosenStayId === null ? { name: 'no stay' } : await env.DB.prepare('SELECT name FROM stays WHERE id = ? AND trip_id = ? AND city = ?').bind(body.chosenStayId, trip.id, city).first<{ name: string }>();
+    const known = body.chosenStayId === null ? { name: 'no stay' } : await env.DB.prepare('SELECT name FROM stays WHERE id = ? AND trip_id = ? AND city = ? AND hidden = 0').bind(body.chosenStayId, trip.id, city).first<{ name: string }>();
     set('chosen_stay_id', known ? body.chosenStayId : refuse());
     done.push(`chose ${known!.name} for ${place}`);
   }
@@ -484,7 +485,7 @@ async function saveQuote(request: Request, env: Env, trip: Trip, me: string, sta
   if (quote !== null && !(Number.isSafeInteger(quote) && quote! > 0 && quote! <= MOST_MONEY)) {
     throw new Problem(400, 'Type the total price as an amount.', { quote: 'Type an amount.' });
   }
-  const done = await env.DB.prepare('UPDATE stays SET quote_minor = ? WHERE id = ? AND trip_id = ? RETURNING name').bind(quote, stayId, trip.id).first<{ name: string }>();
+  const done = await env.DB.prepare('UPDATE stays SET quote_minor = ?1, changes = changes + (quote_minor IS NOT ?1) WHERE id = ?2 AND trip_id = ?3 RETURNING name').bind(quote, stayId, trip.id).first<{ name: string }>();
   if (!done) throw new Problem(404, 'That stay is not on the list any more.');
   await log(env, trip, me, `${quote === null ? 'cleared' : 'typed in'} the quote for ${done.name}`);
   return json({ ok: true });
@@ -565,6 +566,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (id === 'people' && !extra && method === 'POST') return addName(request, env, trip, me);
     if (id === 'people' && extra && method === 'DELETE') return removePerson(env, trip, me, extra);
     if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, trip, me, extra);
+    if (id === 'stays' && extra && method === 'PUT') return json(await hideStay(request, env, trip, me, extra));
     if (id === 'dates' && method === 'PUT') return saveDates(request, env, trip, me);
     if (id === 'activity' && method === 'GET') return json(await recentActivity(env, trip));
     if (id === 'admins' && method === 'POST' && !extra) return json(await inviteAdmin(request, env, trip, me));
@@ -574,7 +576,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     }
   }
 
-  if (area === 'me' || area === 'tickets') {
+  if (area === 'me' || area === 'tickets' || area === 'stays') {
     if (!me) throw new Problem(401, 'Pick your name and enter your PIN first.');
     if (area === 'me' && method === 'PUT') {
       if (id === 'flights') return saveFlights(request, env, trip, me);
@@ -582,6 +584,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
       if (id === 'prefs') return savePrefs(request, env, trip, me);
       if (id === 'vote') return saveVote(request, env, trip, me);
     }
+    if (area === 'stays' && method === 'POST' && !id) return json(await addStay(request, env, trip, me, admin), 201);
+    if (area === 'stays' && method === 'PUT' && id) return json(await changeStay(request, env, trip, me, admin, id));
+    if (area === 'stays' && method === 'DELETE' && id) return json(await removeStay(env, trip, me, admin, id));
     if (area === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, trip.plan, me), 201);
     if (area === 'tickets' && method === 'DELETE' && id) {
       await removeTicket(env, id, me);

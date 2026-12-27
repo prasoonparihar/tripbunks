@@ -234,6 +234,32 @@ test('an admin books a stay and is warned when numbers change', async ({ browser
   await expect(admin.getByText(/still waiting for/)).toContainText('http://localhost');
 });
 
+test('a vote asks to be checked when the stay changes', async ({ browser }) => {
+  const admin = await boss(browser);
+  await admin.emulateMedia({ reducedMotion: 'reduce' });
+  await admin.getByRole('link', { name: 'Stays', exact: true }).click();
+  await admin.getByRole('button', { name: 'Pattaya' }).click();
+  await admin.getByRole('button', { name: 'Add a place to stay' }).click();
+  await admin.getByLabel(/^Name/).fill('Lantern House');
+  await admin.getByLabel(/^Sleeps/).fill('8');
+  await admin.getByLabel(/^Double beds/).fill('4');
+  await admin.getByLabel(/^Total price/).fill('24,000');
+  await admin.getByRole('button', { name: 'Add to the list' }).click();
+  const card = admin.getByRole('article', { name: 'Lantern House' });
+  const love = card.getByRole('button', { name: /Love it/ });
+  await love.click();
+  await expect(card.getByText('loves it')).toBeVisible();
+  await card.getByRole('button', { name: 'Edit Lantern House' }).click();
+  await admin.getByLabel(/^Total price/).fill('30,000');
+  await admin.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(card).toContainText('changed after you voted');
+  await noFaults(admin, 'a stay that changed');
+  // The same tap that would take a vote back keeps it here.
+  await love.click();
+  await expect(card).not.toContainText('changed after you voted');
+  await expect(love).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('an admin edits the trip and sees what it changes for others', async ({ browser }) => {
   const admin = await boss(browser);
   await admin.emulateMedia({ reducedMotion: 'reduce' });

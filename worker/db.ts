@@ -58,6 +58,10 @@ interface StayRow {
   good_to_know: string;
   watch_out: string;
   quote_minor: number | null;
+  added_by: string | null;
+  checked_by: string | null;
+  revision: string;
+  hidden: number;
 }
 
 interface StopRow {
@@ -124,6 +128,7 @@ export async function loadTraveller(db: D1Database, trip: Trip, id: string): Pro
 export interface TripRows {
   people: PersonView[];
   stays: Stay[];
+  hiddenStays: Stay[];
   stops: StopState[];
   votes: Vote[];
 }
@@ -141,7 +146,7 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
       'SELECT * FROM stays WHERE trip_id = ? ORDER BY city, position',
       'SELECT * FROM stay_rates WHERE stay_id IN (SELECT id FROM stays WHERE trip_id = ?)',
       'SELECT * FROM stops WHERE trip_id = ?',
-      'SELECT member_id AS personId, stay_id AS stayId, value FROM votes WHERE trip_id = ?',
+      'SELECT member_id AS personId, stay_id AS stayId, value, changes_seen < (SELECT changes FROM stays WHERE id = stay_id) AS outdated FROM votes WHERE trip_id = ? AND stay_id IN (SELECT id FROM stays WHERE hidden = 0)',
       `SELECT member_id, item FROM ticks WHERE ${ours}`,
     ].map((sql) => db.prepare(sql).bind(tripId)),
   );
@@ -183,7 +188,7 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
     };
   });
 
-  const stays = plan.stops.flatMap((stop) => rows<StayRow>(5).filter((s) => s.city === stop.city).map(
+  const staysThat = (hidden: 0 | 1) => plan.stops.flatMap((stop) => rows<StayRow>(5).filter((s) => s.city === stop.city && s.hidden === hidden).map(
     (s): Stay => ({
       id: s.id,
       city: s.city,
@@ -200,6 +205,9 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
       checkedOn: s.checked_on,
       goodToKnow: JSON.parse(s.good_to_know) as string[],
       watchOut: JSON.parse(s.watch_out) as string[],
+      addedBy: s.added_by,
+      checkedBy: s.checked_by,
+      revision: s.revision,
     }),
   ));
 
@@ -208,7 +216,8 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
 
   return {
     people,
-    stays,
+    stays: staysThat(0),
+    hiddenStays: admin ? staysThat(1) : [],
     // In the order of the route.
     stops: plan.stops.flatMap(({ city }) => rows<StopRow>(7).filter((s) => s.city === city)).map(
       (s): StopState => ({
@@ -220,6 +229,6 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
         booking: maySeeBookings ? bookingFrom(s) : null,
       }),
     ),
-    votes: rows<Vote>(8),
+    votes: rows<Vote & { outdated: unknown }>(8).map(({ outdated, ...vote }): Vote => (outdated ? { ...vote, outdated: true } : vote)),
   };
 }

@@ -54,7 +54,7 @@ export async function openTrip(env: Env, code: string): Promise<Trip | null> {
 
 const newId = (): string => crypto.randomUUID().slice(0, 8);
 
-const badForm = (fields: Record<string, string>) => new Problem(400, 'Check the highlighted details.', fields);
+export const badForm = (fields: Record<string, string>) => new Problem(400, 'Check the highlighted details.', fields);
 
 /** Two weeks to reply and one more to book, but never after the trip has started. */
 function firstDeadlines(plan: TripPlan, today: string): [string, string] {
@@ -84,12 +84,12 @@ export async function changePlan(env: Env, trip: Trip, body: { version: number; 
   const { plan, fields } = buildPlan(body.plan ?? null, trip.plan, newId);
   if (!plan) throw badForm(fields);
 
-  const { people, stays, stops } = await loadTrip(env.DB, trip, null, true);
+  const { people, stays, hiddenStays, stops } = await loadTrip(env.DB, trip, null, true);
   const gone = trip.plan.stops.filter((s) => !plan.stops.some((n) => n.city === s.city));
   const booked = gone.find((s) => stops.some((x) => x.city === s.city && x.bookedCount !== null));
   if (booked) throw new Problem(409, `${booked.name} is booked, so it can't be removed. Undo the booking first.`);
   // A typed 5,000 would silently become 5,000 of something else.
-  if (plan.priceCurrency !== trip.plan.priceCurrency && stays.some((s) => s.quote !== null || s.rates.some((r) => r !== null))) {
+  if (plan.priceCurrency !== trip.plan.priceCurrency && [...stays, ...hiddenStays].some((s) => s.quote !== null || s.rates.some((r) => r !== null))) {
     throw badForm({ priceCurrency: `Some stays already have prices in ${trip.plan.priceCurrency}.` });
   }
   if (plan.payCurrency !== trip.plan.payCurrency && stops.some((s) => s.booking?.paid)) throw badForm({ payCurrency: `Someone has already paid in ${trip.plan.payCurrency}.` });

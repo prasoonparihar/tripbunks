@@ -397,6 +397,14 @@ h2 small, h3 small { font-size: .9375rem; font-weight: 450; color: var(--ink-2);
 .photo-note { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 999px; background: rgb(13 17 23 / .62); color: #fff; font-size: .8125rem; font-weight: 500; }
 .stay-flag { position: absolute; left: 12px; top: 12px; padding: 6px 14px; border-radius: 999px; background: #fff; color: #0d1117; font-weight: 620; font-size: .875rem; }
 .stay-body { padding: 18px; display: flex; flex-direction: column; flex: 1; }
+.stay-by { margin-top: 2px; color: var(--ink-2); font-size: .875rem; }
+.caution + .votes { margin-top: 12px; }
+.add-stay { margin: 4px 0 14px; }
+.hidden-stays { margin-top: 20px; }
+.hidden-stays ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.hidden-stays li { display: flex; justify-content: space-between; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.hidden-stays .text-button { flex: none; }
+.stay h2, .stay-area, .stay-more { overflow-wrap: anywhere; }
 .stay-area { color: var(--ink-2); font-size: .9375rem; }
 .price { margin-top: 12px; display: flex; flex-direction: column; }
 .price .money { font-size: 1.75rem; font-weight: 640; letter-spacing: -.04em; line-height: 1.15; }

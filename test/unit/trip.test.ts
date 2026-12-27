@@ -7,7 +7,7 @@ import { day, group, person } from './people';
 
 const stay = (over: Partial<Stay> = {}): Stay => ({
   id: 'patong', city: 'phuket', name: 'Villa', area: 'Patong', url: 'https://example.com', sleeps: 8, doubleBeds: 4, singleBeds: 0,
-  bedNote: '', rates: [1_092_600, 1_092_600, 1_092_600], quote: null, minNights: 3, checkedOn: '2026-12-25', goodToKnow: [], watchOut: [], ...over,
+  bedNote: '', rates: [1_092_600, 1_092_600, 1_092_600], quote: null, addedBy: null, checkedBy: null, revision: '', minNights: 3, checkedOn: '2026-12-25', goodToKnow: [], watchOut: [], ...over,
 });
 
 describe('money', () => {

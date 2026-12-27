@@ -1,8 +1,9 @@
 /** One city at a time: photos, the price each, and a one-tap vote. */
-import { BedDouble, BedSingle, Check, ExternalLink, Heart, ThumbsDown, ThumbsUp, TriangleAlert, Users } from 'lucide-react';
+import { BedDouble, BedSingle, Check, ExternalLink, EyeOff, Heart, Pencil, Plus, ThumbsDown, ThumbsUp, TriangleAlert, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { PersonView, StopState, TripState } from '../../shared/api';
 import { bedsFor, headcounts, planFor } from '../../shared/beds';
+import { MAX_STAYS, mayEdit } from '../../shared/stay';
 import { nightsOf, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { CityId, Stay, VoteValue } from '../../shared/types';
 import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../shared/trip';
@@ -18,7 +19,13 @@ export const startCounts = (stops: StopState[]) => Object.fromEntries(stops.map(
 
 const cityInAddress = (plan: TripPlan): CityId | undefined => plan.stops.find((s) => s.city === location.hash.split('/')[1])?.city;
 
-export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; refresh: () => Promise<void> }) {
+export function Stays({ trip, me, refresh, onEdit }: {
+  trip: TripState;
+  me: PersonView;
+  refresh: () => Promise<void>;
+  /** Opens the form, with no stay to add a new one. */
+  onEdit: (city: CityId, stayId: string | null) => void;
+}) {
   const { plan } = trip;
   const mine = new Set(planFor(plan, me).nights.filter((n) => n.need !== 'out').map((n) => n.city));
   const isBooked = (city: CityId) => trip.stops.some((s) => s.city === city && s.bookedCount !== null && s.chosenStayId !== null);
@@ -29,7 +36,7 @@ export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; 
   const state = trip.stops.find((s) => s.city === city)!;
   const beds = bedsFor(plan, city, headcounts(plan, trip.people, startCounts(trip.stops)));
   const votes = countVotes(plan, city, trip.stays, trip.votes, trip.people);
-  const checkedOn = trip.stays.find((s) => s.city === city)?.checkedOn;
+  const stays = trip.stays.filter((s) => s.city === city);
   const booked = isBooked(city) ? trip.stays.find((s) => s.id === state.chosenStayId) : undefined;
 
   return (
@@ -59,19 +66,46 @@ export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; 
       {!me.approved && <p className="note">You can vote once an admin has approved you.</p>}
       {me.approved && !mine.has(city) && <p className="note">You're not sleeping in {stop.name}, so the others will choose this one.</p>}
       <ul className="stays" key={city}>
-        {trip.stays
-          .filter((s) => s.city === city)
-          .map((stay) => (
+        {stays.map((stay) => (
             <li key={stay.id}>
-              <Card stay={stay} beds={beds} trip={trip} state={state} tally={votes.tallies.find((t) => t.stayId === stay.id)!} leading={votes.leader === stay.id} canVote={me.approved && mine.has(city)} refresh={refresh} />
+              <Card stay={stay} beds={beds} trip={trip} state={state} tally={votes.tallies.find((t) => t.stayId === stay.id)!} leading={votes.leader === stay.id} canVote={me.approved && mine.has(city)} refresh={refresh} onEdit={mayEdit(stay, me, state.chosenStayId) ? () => onEdit(city, stay.id) : null} />
             </li>
-          ))}
+        ))}
       </ul>
-      {!checkedOn && <p className="note">No stays to vote on here yet.</p>}
-      {checkedOn && <p className="hint">Prices are what each site listed on {longDay(checkedOn)}, not quotes.{trip.rate && ` Amounts in ${trip.rate.to} use the rate from ${longDay(trip.rate.date)}.`}</p>}
+      {stays.length === 0 && <p className="note">No stays to vote on here yet.{me.approved && ' Found a place you like? Add it for everyone to see.'}</p>}
+      {me.approved && trip.stays.length < MAX_STAYS && (
+        <button type="button" className="button button-quiet add-stay" onClick={() => onEdit(city, null)}>
+          <Plus size={18} aria-hidden="true" /> Add a place to stay
+        </button>
+      )}
+      {stays.length > 0 && <p className="hint">Listed prices change, so check before you book.{trip.rate && ` Amounts in ${trip.rate.to} use the rate from ${longDay(trip.rate.date)}.`}</p>}
+      {trip.admin && <Hidden stays={trip.hiddenStays.filter((s) => s.city === city)} refresh={refresh} />}
         </>
       )}
     </div>
+  );
+}
+
+/** Stays an admin has taken off the list. Only admins see these. */
+function Hidden({ stays, refresh }: { stays: Stay[]; refresh: () => Promise<void> }) {
+  const { saving, problem, save } = useSave(refresh);
+  if (stays.length === 0) return null;
+  return (
+    <section className="card hidden-stays" aria-labelledby="hidden-title">
+      <h2 id="hidden-title">Off the list</h2>
+      <p className="hint">Only admins see these. Votes come back with them.</p>
+      <ul>
+        {stays.map((s) => (
+          <li key={s.id}>
+            <span>{s.name}</span>
+            <button type="button" className="text-button" aria-label={`Put back ${s.name}`} disabled={saving} onClick={() => void save(() => api.organise.hideStay(s.id, false))}>
+              Put back
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Problem problem={problem} />
+    </section>
   );
 }
 
@@ -81,7 +115,7 @@ const VOTES = [
   { value: 'no', label: 'Not for me', Icon: ThumbsDown },
 ] as const satisfies readonly { value: VoteValue; label: string; Icon: unknown }[];
 
-function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
+function Card({ stay, beds, trip, state, tally, leading, canVote, refresh, onEdit }: {
   stay: Stay;
   beds: number[];
   trip: TripState;
@@ -90,9 +124,15 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
   leading: boolean;
   canVote: boolean;
   refresh: () => Promise<void>;
+  /** Null when this person may not change it. */
+  onEdit: (() => void) | null;
 }) {
   const { saving, problem, save } = useSave(refresh);
-  const saved = trip.votes.find((v) => v.personId === trip.me && v.stayId === stay.id)?.value ?? null;
+  const myVote = trip.votes.find((v) => v.personId === trip.me && v.stayId === stay.id);
+  const saved = myVote?.value ?? null;
+  const outdated = canVote && myVote?.outdated === true;
+  const nameOf = (id: string | null) => trip.people.find((p) => p.id === id)?.name;
+  const [adder, checker] = [nameOf(stay.addedBy), nameOf(stay.checkedBy)];
   // Shows the choice at once, then the saved one takes over.
   const [pending, setPending] = useState<VoteValue | null | undefined>(undefined);
   const mine = pending === undefined ? saved : pending;
@@ -106,7 +146,8 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
   const lovers = trip.votes.filter((v) => v.stayId === stay.id && v.value === 'love').map((v) => v.personId);
 
   const vote = async (value: VoteValue) => {
-    const next = mine === value ? null : value;
+    // Tapping the same vote takes it back, unless the stay has changed: then it says "still true".
+    const next = mine === value && !outdated ? null : value;
     setPending(next);
     await save(() => api.vote(stay.id, next));
     setPending(undefined);
@@ -121,7 +162,8 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
       </div>
       <div className="stay-body">
         <h2 id={`stay-${stay.id}`}>{stay.name}</h2>
-        <p className="stay-area">{stay.area}</p>
+        {stay.area && <p className="stay-area">{stay.area}</p>}
+        {adder && <p className="stay-by">Added by {stay.addedBy === trip.me ? 'you' : adder}</p>}
 
         {cost ? (
           <p className="price">
@@ -132,6 +174,11 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
           <p className="price price-none">
             <span className="money">Price to check</span>
             <span>No price shown for our nights yet</span>
+          </p>
+        )}
+        {cost && !cost.isQuote && (
+          <p className="hint">
+            Seen {checker && `by ${stay.checkedBy === trip.me ? 'you' : checker} `}on {longDay(stay.checkedOn)}
           </p>
         )}
 
@@ -150,7 +197,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
             </li>
           )}
         </ul>
-        <p className="stay-good">{stay.goodToKnow[0]}</p>
+        {stay.goodToKnow[0] && <p className="stay-good">{stay.goodToKnow[0]}</p>}
         {warnings.includes('too-small') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Too small for {most} people</p>}
         {warnings.includes('over-budget') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Over {formatMoney(trip.plan.budgetEachPerNight!, trip.plan.priceCurrency)} each a night</p>}
         {warnings.includes('minimum-stay') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Wants at least {stay.minNights} nights</p>}
@@ -172,7 +219,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
               </dl>
             )}
             <p>
-              {stay.bedNote}. With {most} people,{' '}
+              {stay.bedNote && `${stay.bedNote.replace(/\.$/, '')}. `}With {most} people,{' '}
               {plan.without > 0 ? `${plan.without} would need extra bedding` : plan.shared * 2 === most ? 'everyone shares a double' : plan.shared > 0 ? `${plan.shared * 2} would share` : 'nobody has to share'}.
             </p>
             <ul>
@@ -191,6 +238,22 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
             </a>
           )}
         </p>
+
+        {(onEdit || trip.admin) && (
+          <p className="stay-links">
+            {onEdit && (
+              <button type="button" className="text-button" aria-label={`Edit ${stay.name}`} onClick={onEdit}>
+                <Pencil size={15} aria-hidden="true" /> Edit
+              </button>
+            )}
+            {trip.admin && !chosen && (
+              <button type="button" className="text-button" aria-label={`Take off the list: ${stay.name}`} disabled={saving} onClick={() => void save(() => api.organise.hideStay(stay.id, true))}>
+                <EyeOff size={15} aria-hidden="true" /> Take off the list
+              </button>
+            )}
+          </p>
+        )}
+        {outdated && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> The price or beds changed after you voted. Tap your vote again to keep it, or pick another.</p>}
 
         <fieldset className="votes" disabled={saving || !canVote}>
           <legend className="sr-only">Your vote on {stay.name}</legend>

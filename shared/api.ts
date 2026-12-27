@@ -58,6 +58,8 @@ export interface TripState {
   version: number;
   people: PersonView[];
   stays: Stay[];
+  /** Taken off the list by an admin. Only sent to admins. */
+  hiddenStays: Stay[];
   stops: StopState[];
   votes: Vote[];
   replyBy: string;

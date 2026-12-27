@@ -62,6 +62,9 @@ describe('an admin of one trip', () => {
         ['PUT', '/api/organise/stops/phuket', { chosenStayId: stay }],
         ['PUT', `/api/organise/quote/${stay}`, { quote: 100 }],
         ['PUT', '/api/me/vote', { stayId: stay, value: 'love' }],
+        ['PUT', `/api/organise/stays/${stay}`, { hidden: true }],
+        ['PUT', `/api/stays/${stay}`, { revision: '', stay: {} }],
+        ['DELETE', `/api/stays/${stay}`],
         ['PUT', '/api/me/vote', { stayId: stay, value: null }],
         ['DELETE', `/api/tickets/${file}`],
         ['POST', '/api/claim', { personId: person, pin: '5555' }],
@@ -156,5 +159,5 @@ describe('a group link', () => {
 });
 
 it('refuses a vote across two trips in the database itself', async () => {
-  await expect(env.DB.prepare("INSERT INTO votes VALUES ('first', 'asha', 'hill-stay', 'love')").run()).rejects.toThrow(/FOREIGN KEY/);
+  await expect(env.DB.prepare("INSERT INTO votes (trip_id, member_id, stay_id, value) VALUES ('first', 'asha', 'hill-stay', 'love')").run()).rejects.toThrow(/FOREIGN KEY/);
 });

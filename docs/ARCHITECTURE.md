@@ -202,16 +202,17 @@ erDiagram
 | `phones`, `phone_members` | Each signed-in phone, and the trips it can open. `admin_key` marks the ones where that person is an admin |
 | `flights`, `nights`, `prefs`, `votes`, `tickets` | A member's answers |
 | `stops` | What is decided for each place: "Plan for" number, chosen stay, who books, booking details |
-| `stays`, `stay_rates` | Places to vote on, and their listed prices |
+| `stays`, `stay_rates` | Places to vote on, who added each one, who saw the price and when, and the listed price of each night |
 | `admins`, `admin_invites`, `activity` | Who runs a trip, one-time links, and the newest 200 changes on each trip |
 | `ticks` | Which checklist items each member has done |
 | `settings` | The latest exchange rate for each pair of currencies, in billionths |
 | `old_*` | A copy of the answers from before a site could hold several trips. Nothing reads it. It is empty on a new site |
 
-Every column is in `migrations/0005_trips.sql` and `migrations/0006_checklist_money.sql`.
+Every column is in `migrations/`, from `0005_trips.sql` on.
 
 - **One site can hold several trips.** The site has no page for making a second one yet.
 - **Making and editing a trip.** `buildPlan` in `shared/plan.ts` turns the form into a plan or a list of problems. The browser uses it to show mistakes, and the Worker runs it again before saving. Two admins editing at once cannot overwrite each other: the second is told to reopen the form. A booked place can't be removed, and a currency can't change once amounts are typed in it.
+- **Adding and editing stays.** `buildStay` in `shared/stay.ts` checks the form in the browser and again in the Worker. Links lose their tracking codes, and two links to one place count as the same. Nothing opens the link. `stays.revision` stops two people overwriting each other. `stays.changes` goes up when the price, beds or link change, and a vote remembers the number it was made at. A price is refused if the dates or currency changed while it was being typed.
 - **Every query is limited to one trip.** `openTrip` in `worker/trips.ts` finds the trip from the group link, and every route gets it from there. An id from another trip gets the same answer as one that does not exist. `test/api/isolation.test.ts` checks this with two trips.
 - The database itself refuses a vote by someone on one trip for a stay on another.
 - `activity` copies names in, so it still makes sense after someone is removed.
@@ -281,6 +282,9 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `PUT /api/me/nights` | Signed in | Save night answers and the arrival choice |
 | `PUT /api/me/prefs` | Signed in | Save the sleeping wish, note and checklist |
 | `PUT /api/me/vote` | Signed in, approved and sleeping in that city | Save a vote. Clearing one needs only a sign-in. Both stop once the city is booked |
+| `POST /api/stays` | Signed in and approved | Add a place to stay. 5 each, unless they are an admin, and 30 on the list |
+| `PUT /api/stays/:id` | Whoever added it, until it is picked, or an admin | Change it |
+| `DELETE /api/stays/:id` | The same people, until someone else votes on it | Delete it for good |
 | `POST /api/tickets` | Signed in | Store a ticket file |
 | `GET /api/tickets/:id` | Its owner or an admin, no header | Open a ticket. Everyone else gets 404 |
 | `DELETE /api/tickets/:id` | Its owner | Delete a ticket and its file |
@@ -291,6 +295,7 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `POST /api/organise/approve` | Admin | Approve someone who added themselves |
 | `DELETE /api/organise/people/:id` | Admin | Remove someone who is not in the starting plan |
 | `PUT /api/organise/quote/:stayId` | Admin | Save or clear a real quote |
+| `PUT /api/organise/stays/:id` | Admin | Take a stay off the list, or put it back |
 | `PUT /api/organise/plan` | Admin | Save an edited trip. Returns who must check their nights again |
 | `POST /api/organise/people` | Admin | Add a name for a friend to pick |
 | `PUT /api/organise/dates` | Admin | Change the reply and booking deadlines |
@@ -308,6 +313,7 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | A trip's name, places, dates, currencies and checklist | Nowhere in the code: open Organise, then "Edit the trip" |
 | The demo trip's plan | `shared/demo.ts` |
 | What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/TripForm.tsx`, `public/photos/`, credits in `src/lib/credits.ts` |
+| What the stay form allows, limits, and how links are tidied and compared | `shared/stay.ts`, `src/screens/EditStay.tsx`, `worker/stays.ts` |
 | "Flights" or plain "travel" wording | `shared/travelWords.ts` |
 | Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |

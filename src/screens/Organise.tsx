@@ -273,7 +273,7 @@ function CityPanel({ stop, state, counts, trip, refresh }: { stop: Stop; state: 
 
       <details>
         <summary>Type in real quotes</summary>
-        {stays.length === 0 && <p className="hint">There are no stays here yet.</p>}
+        {stays.length === 0 && <p className="hint">There are no stays here yet. Add one on the Stays tab.</p>}
         <p className="hint" hidden={stays.length === 0}>The total for {count(nightsOf(stop).length, 'night')}, in {trip.plan.priceCurrency}. Everyone's cost updates.</p>
         {stays.map((s) => (
           <Quote key={`${s.id}-${s.quote}`} stayId={s.id} name={s.name} quote={s.quote} refresh={refresh} />

@@ -85,15 +85,15 @@ If you gave the database another name, change `database_name` too. Change `name`
 
 ## 4. Choose how to start
 
-**Make the trip on the site (simplest).** Skip step 5 and do not run `npm run seed:live`. You fill in a form after deploying. For now there is no page for adding stays, so the group can plan nights and beds but has nothing to vote on.
+**Make the trip on the site (simplest).** Skip step 5 and do not run `npm run seed:live`. You fill in a form after deploying. Then anyone you approve can add places to stay on the Stays tab.
 
-**Load it from files.** Do this if you want stays to vote on. Follow step 5.
+**Load it from files.** Do this if you already have a long list of people and stays. Follow step 5.
 
 Stored tickets are deleted a week after the last day. A phone stays signed in for 180 days after it was last used.
 
 ## 5. Only if you load from files: add your people and stays
 
-Put your places and dates in `shared/demo.ts`, and the rest in `seed/trip.json`. Both hold the demo trip until you change them. After loading, admins can edit the trip on the site.
+Put your places and dates in `shared/demo.ts`, and the rest in `seed/trip.json`. Both hold the demo trip until you change them. After loading, admins can edit the trip and the stays on the site.
 
 | Field in `seed/trip.json` | What to put there |
 | --- | --- |

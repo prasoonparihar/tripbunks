@@ -28,10 +28,12 @@ export async function seed(data: SeedData = DATA): Promise<void> {
 export async function reset(): Promise<void> {
   // Everything else goes with its trip.
   const tables = ['trips', 'profiles', 'phones', 'settings'];
-  await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
-  await seed();
-  // A fresh rate, so tests never call the real exchange-rate service.
-  await env.DB.prepare("UPDATE settings SET value = json_set(value, '$.fetchedAt', ?) WHERE key LIKE 'rate:%'").bind(Date.now()).run();
+  // All in one go: a test that moves the clock can leave a new exchange rate still being saved in the background.
+  await env.DB.batch([
+    ...[...tables.map((t) => `DELETE FROM ${t}`), ...seedStatements(DATA)].map((sql) => env.DB.prepare(sql)),
+    // A fresh rate, so tests never call the real exchange-rate service.
+    env.DB.prepare("UPDATE settings SET value = json_set(value, '$.fetchedAt', ?) WHERE key LIKE 'rate:%'").bind(Date.now()),
+  ]);
 }
 
 export interface Reply<T = Record<string, unknown>> {

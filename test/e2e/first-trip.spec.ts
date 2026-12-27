@@ -74,4 +74,34 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
   await friend.getByRole('button', { name: 'Fri 25 Feb' }).click();
   await expect(friend.locator('.day-body')).toContainText('Zoya');
   await noFaults(friend, 'a long calendar');
+
+  // The friend adds a stay from a link, and the trip's maker votes on it.
+  await friend.getByRole('link', { name: 'Stays', exact: true }).click();
+  await friend.getByRole('button', { name: 'Add a place to stay' }).click();
+  await noFaults(friend, 'an empty stay form');
+  await friend.getByLabel(/^Link/).fill('https://www.booking.com/hotel/in/misty-hill-house.en-gb.html?aid=1');
+  await expect(friend.getByLabel(/^Name/)).toHaveValue('Misty Hill House');
+  await friend.getByRole('button', { name: 'Add to the list' }).click();
+  await expect(friend.getByLabel(/^Sleeps/)).toBeFocused();
+  await noFaults(friend, 'a stay form with mistakes');
+  await friend.getByLabel(/^Sleeps/).fill('4');
+  await friend.getByLabel(/^Double beds/).fill('2');
+  await friend.getByLabel(/^Total price/).fill('48,000');
+  await friend.getByText('More details, all optional').click();
+  await friend.getByLabel(/^Good to know/).fill('A fireplace\n<i>Bring socks</i>');
+  await noFaults(friend, 'a full stay form');
+  await friend.getByRole('button', { name: 'Add to the list' }).click();
+  const theirs = friend.getByRole('article', { name: 'Misty Hill House' });
+  await expect(theirs).toContainText('Added by you');
+  await noFaults(friend, 'a stay someone added');
+
+  await maker.getByRole('link', { name: 'Stays', exact: true }).click();
+  await maker.reload();
+  const card = maker.getByRole('article', { name: 'Misty Hill House' });
+  await expect(card).toContainText('Added by Zoya');
+  await maker.getByRole('button', { name: 'Take off the list: Misty Hill House' }).click();
+  await expect(card).toHaveCount(0);
+  await noFaults(maker, 'a stay off the list');
+  await maker.getByRole('button', { name: 'Put back Misty Hill House' }).click();
+  await expect(card).toBeVisible();
 });
