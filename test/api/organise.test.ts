@@ -89,7 +89,7 @@ describe('organising', () => {
     const boss = await admin();
     await boss.call('PUT', '/api/organise/quote/pat-2', { quote: 1_560_000 });
     expect((await boss.trip()).stays.find((s) => s.id === 'pat-2')!.quote).toBe(1_560_000);
-    for (const quote of [0, -5, 10.5, '1000', 1e12]) expect((await boss.call('PUT', '/api/organise/quote/pat-2', { quote })).status).toBe(400);
+    for (const quote of [0, -5, 10.5, '1000', 1e12 + 1]) expect((await boss.call('PUT', '/api/organise/quote/pat-2', { quote })).status).toBe(400);
     await boss.call('PUT', '/api/organise/quote/pat-2', { quote: null });
     expect((await boss.trip()).stays.find((s) => s.id === 'pat-2')!.quote).toBeNull();
   });

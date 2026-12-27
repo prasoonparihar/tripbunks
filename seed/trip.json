@@ -1,7 +1,7 @@
 {
   "replyBy": "2027-08-31",
   "bookBy": "2027-09-07",
-  "rate": { "inrPerThbE4": 27394, "date": "2026-12-24" },
+  "rate": { "from": "THB", "to": "INR", "e9": 2739400000, "date": "2026-12-24" },
   "people": [
     { "id": "asha", "name": "Asha", "land": ["2027-10-13", "09:20"], "leave": ["2027-10-19", null] },
     { "id": "aj", "name": "AJ", "land": ["2027-10-14", "16:40"], "leave": ["2027-10-18", null] },
@@ -24,7 +24,7 @@
       "id": "bkk-paper-boat", "city": "bangkok", "name": "Paper Boat Hotel", "area": "Sukhumvit",
       "url": "https://example.com/stays/bkk-paper-boat",
       "sleeps": 5, "doubleBeds": 1, "singleBeds": 2, "bedNote": "Two connecting rooms with 1 king and 2 single beds",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {},
       "goodToKnow": ["Early check-in for a fee, which suits the morning arrivals", "A short walk to the Skytrain"],
       "watchOut": ["Ask about extra bedding for a fifth person"]
     },
@@ -32,7 +32,7 @@
       "id": "bkk-three-teaspoons", "city": "bangkok", "name": "Three Teaspoons Residence", "area": "Sukhumvit",
       "url": "https://example.com/stays/bkk-three-teaspoons",
       "sleeps": 9, "doubleBeds": 1, "singleBeds": 4, "bedNote": "3-bedroom suite with 1 double and 4 single beds",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {},
       "goodToKnow": ["Five separate beds, so nobody has to share", "Everyone in one suite"],
       "watchOut": ["May be over budget"]
     },
@@ -40,7 +40,7 @@
       "id": "bkk-umbrella-fish", "city": "bangkok", "name": "Umbrella Fish Suites", "area": "Silom",
       "url": "https://example.com/stays/bkk-umbrella-fish",
       "sleeps": 6, "doubleBeds": 2, "singleBeds": 2, "bedNote": "Family suite with a king and a bunk bed, plus one double room",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {"2027-10-13": 5200},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {"2027-10-13": 5200},
       "goodToKnow": ["Early check-in is free if a room is ready", "Restaurants and a night market nearby"],
       "watchOut": ["One person would sleep in a separate room"]
     },
@@ -48,7 +48,7 @@
       "id": "pat-wobbly-coconut", "city": "pattaya", "name": "Wobbly Coconut Pool Villa", "area": "Pattaya",
       "url": "https://example.com/stays/pat-wobbly-coconut",
       "sleeps": 10, "doubleBeds": 3, "singleBeds": 0, "bedNote": "3 double beds, with extra bedding above 6 people",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {"2027-10-14": 6600, "2027-10-15": 7400},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {"2027-10-14": 6600, "2027-10-15": 7400},
       "goodToKnow": ["Private pool", "Price covers up to 8 people"],
       "watchOut": ["A drive from the beach, so ask how far", "฿2,500 deposit"]
     },
@@ -56,7 +56,7 @@
       "id": "pat-sleepy-gecko", "city": "pattaya", "name": "Sleepy Gecko Pool Villa", "area": "Jomtien, near the sea",
       "url": "https://example.com/stays/pat-sleepy-gecko",
       "sleeps": 12, "doubleBeds": 4, "singleBeds": 1, "bedNote": "4 double beds and 1 single",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {"2027-10-14": 7100},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {"2027-10-14": 7100},
       "goodToKnow": ["Private pool, and a short walk to the beach", "Thursday is from ฿7,100. Friday's price needs checking"],
       "watchOut": ["Quiet outside from 21:00", "฿2,500 deposit"]
     },
@@ -64,7 +64,7 @@
       "id": "pat-left-sandal", "city": "pattaya", "name": "Left Sandal House", "area": "Jomtien",
       "url": "https://example.com/stays/pat-left-sandal",
       "sleeps": 12, "doubleBeds": 4, "singleBeds": 0, "bedNote": "4 double beds, plus 2 floor mattresses",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {"2027-10-14": 8800, "2027-10-15": 9600},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {"2027-10-14": 8800, "2027-10-15": 9600},
       "goodToKnow": ["Private pool", "Price covers up to 10 people"],
       "watchOut": ["฿2,500 deposit"]
     },
@@ -72,7 +72,7 @@
       "id": "hkt-paper-moon", "city": "phuket", "name": "Paper Moon Pool Villa", "area": "Kamala",
       "url": "https://example.com/stays/hkt-paper-moon",
       "sleeps": 8, "doubleBeds": 4, "singleBeds": 0, "bedNote": "2 king and 2 queen beds",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {},
       "goodToKnow": ["Private pool", "Electricity and water included"],
       "watchOut": ["Price for your dates needs checking"]
     },
@@ -80,7 +80,7 @@
       "id": "hkt-dancing-prawn", "city": "phuket", "name": "Dancing Prawn Villa", "area": "Central Patong",
       "url": "https://example.com/stays/hkt-dancing-prawn",
       "sleeps": 8, "doubleBeds": 4, "singleBeds": 0, "bedNote": "1 king and 3 queen beds",
-      "minNights": 3, "checkedOn": "2026-12-25", "baht": {"2027-10-16": 9800, "2027-10-17": 9800, "2027-10-18": 9800},
+      "minNights": 3, "checkedOn": "2026-12-25", "prices": {"2027-10-16": 9800, "2027-10-17": 9800, "2027-10-18": 9800},
       "goodToKnow": ["Private pool, a short drive from the beach", "A discount for booking 3 or more nights direct"],
       "watchOut": ["Quiet from 21:00, and no parties", "Electricity is extra"]
     },
@@ -88,7 +88,7 @@
       "id": "hkt-marmalade-crab", "city": "phuket", "name": "Marmalade Crab Villa", "area": "Rawai, southern Phuket",
       "url": "https://example.com/stays/hkt-marmalade-crab",
       "sleeps": 8, "doubleBeds": 4, "singleBeds": 0, "bedNote": "4 king beds",
-      "minNights": 2, "checkedOn": "2026-12-25", "baht": {"2027-10-16": 7400, "2027-10-17": 7400, "2027-10-18": 7400},
+      "minNights": 2, "checkedOn": "2026-12-25", "prices": {"2027-10-16": 7400, "2027-10-17": 7400, "2027-10-18": 7400},
       "goodToKnow": ["Private pool and a daily maid", "Walk to the beach"],
       "watchOut": ["A quiet area, far from Patong's nightlife"]
     },
@@ -96,7 +96,7 @@
       "id": "hkt-borrowed-hammock", "city": "phuket", "name": "Borrowed Hammock House", "area": "Patong, near the beach",
       "url": "https://example.com/stays/hkt-borrowed-hammock",
       "sleeps": 9, "doubleBeds": 4, "singleBeds": 0, "bedNote": "4 king beds and a sofa bed",
-      "minNights": 1, "checkedOn": "2026-12-25", "baht": {},
+      "minNights": 1, "checkedOn": "2026-12-25", "prices": {},
       "goodToKnow": ["Room for one more on the sofa bed"],
       "watchOut": ["Price for your dates needs checking"]
     }

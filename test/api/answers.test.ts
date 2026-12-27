@@ -87,7 +87,7 @@ describe('nights', () => {
   it('needs flights first', async () => {
     const phone = new Phone();
     await phone.call('POST', '/api/claim', { name: 'Meera', pin: '1234' });
-    expect((await phone.call('PUT', '/api/me/nights', { answers: {}, arrivalChoice: null })).body.error).toBe('Add your flights first.');
+    expect((await phone.call('PUT', '/api/me/nights', { answers: {}, arrivalChoice: null })).body.error).toBe('Say when you arrive and leave first.');
   });
 
   it('does not accept nights while a late landing is unanswered', async () => {
@@ -127,7 +127,7 @@ describe('nights', () => {
 });
 
 describe('preferences', () => {
-  const prefs = { sharing: 'own-bed', note: "Light sleeper <script>alert('hi')</script>", passport: true, visa: true, phuketFlight: true, arrivalCard: false };
+  const prefs = { sharing: 'own-bed', note: "Light sleeper <script>alert('hi')</script>", done: ['passport', 'visa'] };
 
   it('keeps them between the person and an admin', async () => {
     const phone = await signedIn('rohan');

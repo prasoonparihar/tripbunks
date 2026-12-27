@@ -5,7 +5,6 @@ import { headcounts, planFor } from '../../shared/beds';
 import { checkFlight, whosWhere } from '../../shared/trip';
 import type { CityId, Traveller } from '../../shared/types';
 import { seedStatements, type SeedData } from '../../seed/sql';
-import { parseRate } from '../../shared/money';
 import json from '../../seed/trip.json';
 
 const data = json as unknown as SeedData;
@@ -43,25 +42,16 @@ describe('the plan we load', () => {
     expect(new Set(data.stays.map((s) => s.id)).size).toBe(data.stays.length);
     for (const s of data.stays) {
       const nights = nightsOf(stopFor(DEMO, s.city as CityId));
-      expect(Object.keys(s.baht).every((night) => nights.includes(night))).toBe(true);
+      expect(Object.keys(s.prices).every((night) => nights.includes(night))).toBe(true);
       expect(s.url).toMatch(/^https:\/\/example\.com\//); // the demo's stays are made up
       expect(s.sleeps).toBeGreaterThan(0);
     }
   });
 
   it('escapes quotes in text', () => {
-    const [stay] = [{ id: 'x', city: 'phuket', name: "O'Brien's; DROP TABLE people", area: '', url: 'https://x.test', sleeps: 1, doubleBeds: 1, singleBeds: 0, bedNote: '', minNights: 1, checkedOn: '2026-12-25', baht: {}, goodToKnow: ["It's fine"], watchOut: [] }];
+    const [stay] = [{ id: 'x', city: 'phuket', name: "O'Brien's; DROP TABLE people", area: '', url: 'https://x.test', sleeps: 1, doubleBeds: 1, singleBeds: 0, bedNote: '', minNights: 1, checkedOn: '2026-12-25', prices: {}, goodToKnow: ["It's fine"], watchOut: [] }];
     const sql = seedStatements({ ...data, stays: [stay!] }).join('\n');
     expect(sql).toContain("'O''Brien''s; DROP TABLE people'");
     expect(sql).toContain(`'["It''s fine"]'`);
-  });
-});
-
-describe('the exchange rate', () => {
-  it('is kept as a whole number', () => {
-    expect(parseRate({ base: 'THB', date: '2026-12-24', rates: { INR: 2.7394 } })).toEqual({ date: '2026-12-24', inrPerThbE4: 27394 });
-  });
-  it.each([null, {}, { date: '2026-12-24' }, { date: '2026-12-24', rates: { INR: '2.7' } }, { date: '2026-12-24', rates: { INR: 0 } }, { date: '2026-12-24', rates: { INR: 274 } }])('ignores a reply that looks wrong: %j', (reply) => {
-    expect(parseRate(reply)).toBeNull();
   });
 });

@@ -30,7 +30,7 @@ It is not for travel agents, public events or solo travel diaries.
 - It splits each night's cost between the people there that night, to the smallest coin.
 - Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
 
-**Current limit:** the demo route, dates and currencies are written in the code. Using it for a different trip still needs a developer. Fixing that comes early in the roadmap.
+**Current limit:** a trip can be made and edited on the site, but stays still come from a file, and a site holds one trip.
 
 ## How it compares
 
@@ -59,7 +59,7 @@ These are plans, not promises. There are no dates. Only the steps marked done ar
 
 1. **Safer setup (done).** A new live site starts empty. The demo trip is only for trying it on your computer.
 2. **Admins (done).** Whoever sets up the trip becomes the first admin. Any admin can add or remove others.
-3. **Edit the trip on the site.** Name, places, dates and currencies, with no code.
+3. **Edit the trip on the site (done).** Name, places, dates and currencies, with no code.
 4. **Add places to stay.** Anyone in the group can paste a link and fill in the details. Prices are what someone saw, not live prices.
 
 ### Then: plan together

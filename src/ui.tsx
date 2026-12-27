@@ -3,7 +3,7 @@ import { Check, Copy, MessageCircle } from 'lucide-react';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { PersonView } from '../shared/api';
 import { stopFor, type TripPlan } from '../shared/itinerary';
-import { formatBaht, formatRupees, toPaise, toSatang, type Rate } from '../shared/money';
+import { convert, convertBack, formatMoney, type Rate } from '../shared/money';
 import type { CityId } from '../shared/types';
 import { initialsFor } from '../shared/words';
 import type { CallError } from './lib/api';
@@ -78,20 +78,22 @@ export function AvatarStack({ ids, size = 32, max = 8 }: { ids: string[]; size?:
 
 // ---------- Text ----------
 
-/** Baht first, rupees beside it, always together. */
-export function Money({ satang, rate }: { satang: number; rate: Rate }) {
+/** A price, with roughly what that is in the currency the group settles in. */
+export function Money({ amount, rate }: { amount: number; rate: Rate | null }) {
+  const { priceCurrency } = usePlan();
   return (
     <span className="money">
-      {formatBaht(satang)} <span className="rupees">{formatRupees(toPaise(satang, rate))}</span>
+      {formatMoney(amount, priceCurrency)} {rate && <span className="other-money">{formatMoney(convert(amount, rate), rate.to)}</span>}
     </span>
   );
 }
 
-/** For money that was paid in rupees: the exact rupees first, then roughly what that is in baht. */
-export function Rupees({ paise, rate }: { paise: number; rate: Rate }) {
+/** Money that was really paid, exact, with roughly what that is in the price currency. */
+export function Paid({ amount, rate }: { amount: number; rate: Rate | null }) {
+  const { payCurrency } = usePlan();
   return (
     <span className="money">
-      {formatRupees(paise)} <span className="rupees">{formatBaht(toSatang(paise, rate))}</span>
+      {formatMoney(amount, payCurrency)} {rate && <span className="other-money">{formatMoney(convertBack(amount, rate), rate.from)}</span>}
     </span>
   );
 }

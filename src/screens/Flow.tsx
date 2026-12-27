@@ -1,7 +1,9 @@
-/** One question per screen: flights, cities, room. Used the first time, and again for changes. */
+/** One question per screen: journeys, places, room. Used the first time, and again for changes. */
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { isFinished, type PersonView } from '../../shared/api';
+import { TOGETHER_ITEM, type TripPlan } from '../../shared/itinerary';
+import { travelWords } from '../../shared/travelWords';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { CityPhoto, usePlan } from '../ui';
@@ -11,7 +13,7 @@ import { Room } from '../steps/Room';
 
 export const STEPS = ['flights', 'nights', 'prefs'] as const;
 export type Step = (typeof STEPS)[number];
-export const STEP_NAMES: Record<Step, string> = { flights: 'Flights', nights: 'Cities', prefs: 'Room' };
+export const stepNames = (plan: TripPlan): Record<Step, string> => ({ flights: travelWords(plan).step, nights: 'Places', prefs: 'Room' });
 
 /** What each step hands to the bar at the bottom of the screen. */
 export interface StepProps {
@@ -29,7 +31,8 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
   onClose: () => void;
   onFinish: () => void;
 }) {
-  const { stops } = usePlan();
+  const plan = usePlan();
+  const { stops } = plan;
   const [step, setStep] = useState<Step>(start);
   const [groupFlight, setGroupFlight] = useState(false);
   const { save } = useSave(refresh);
@@ -51,7 +54,7 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
   const onGroupFlight = useCallback(() => {
     setGroupFlight(true);
     const prefs = me.private?.prefs;
-    if (prefs && !prefs.phuketFlight) void save(() => api.savePrefs({ ...prefs, phuketFlight: true }));
+    if (prefs && !prefs.done.includes(TOGETHER_ITEM)) void save(() => api.savePrefs({ ...prefs, done: [...prefs.done, TOGETHER_ITEM] }));
   }, [me.private?.prefs, save]);
 
   const props: StepProps = { me, refresh, onSaved: saved };
@@ -69,7 +72,7 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
             <ol className="flow-steps" aria-label={`Step ${index + 1} of ${STEPS.length}`}>
               {STEPS.map((s, i) => (
                 <li key={s} className={i < index ? 'is-past' : i === index ? 'is-now' : ''}>
-                  <span>{STEP_NAMES[s]}</span>
+                  <span>{stepNames(plan)[s]}</span>
                 </li>
               ))}
             </ol>
@@ -83,7 +86,7 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
         <div className="flow-step" key={step}>
           {step === 'flights' && <Flights {...props} onGroupFlight={onGroupFlight} />}
           {step === 'nights' && <Cities {...props} />}
-          {step === 'prefs' && <Room {...props} phuketFlight={groupFlight} />}
+          {step === 'prefs' && <Room {...props} onGroupJourney={groupFlight} />}
         </div>
       </main>
     </div>

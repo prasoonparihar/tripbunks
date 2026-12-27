@@ -1,13 +1,13 @@
 /** A calendar of people: one row each, one column a day, coloured by city. Tap a day for the details. */
-import { Plane, PlaneLanding, PlaneTakeoff } from 'lucide-react';
 import { useState } from 'react';
 import type { PersonView, TripState } from '../../shared/api';
 import { approvedOnly, currentFlight, planFor } from '../../shared/beds';
 import { daysOf, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
 import type { CityId } from '../../shared/types';
 import { whosWhere, type DayView, type Movement } from '../../shared/trip';
+import { travelWords } from '../../shared/travelWords';
 import { count, dayNumber, longDay, weekday } from '../../shared/words';
-import { photo } from '../lib/look';
+import { photo, travelIcons } from '../lib/look';
 import { Avatar, tone } from '../ui';
 
 interface Bar {
@@ -40,6 +40,7 @@ export function WhosWhere({ trip }: { trip: TripState }) {
   const rows = approvedOnly(trip.people)
     .map((p) => ({ p, bars: barsFor(plan, p), leaves: dates.indexOf(currentFlight(p, 'out')?.date ?? '') }))
     .sort((a, b) => (a.bars[0]?.from ?? 9) - (b.bars[0]?.from ?? 9) || a.p.name.localeCompare(b.p.name, 'en', { sensitivity: 'base' }));
+  const { Leave } = travelIcons(plan);
   const column = dates.indexOf(day);
 
   return (
@@ -76,7 +77,7 @@ export function WhosWhere({ trip }: { trip: TripState }) {
               ))}
               {leaves > 0 && (
                 <span className="leaves" style={{ gridColumn: leaves + 2 }}>
-                  <PlaneTakeoff size={17} aria-hidden="true" />
+                  <Leave size={17} aria-hidden="true" />
                 </span>
               )}
               <span className="sr-only">
@@ -106,9 +107,12 @@ export function WhosWhere({ trip }: { trip: TripState }) {
 function Day({ view, trip }: { view: DayView; trip: TripState }) {
   const { plan } = trip;
   const { together } = plan;
+  const say = travelWords(plan);
+  const start = together && (plan.airports[together.from]?.name ?? together.from);
+  const icons = travelIcons(plan);
   const main = view.sleeping[0]?.city;
   const stayIn = (city: CityId) => trip.stays.find((s) => s.id === trip.stops.find((x) => x.city === city)?.chosenStayId);
-  const move = (Icon: typeof Plane, label: string, moves: Movement[]) =>
+  const move = (Icon: typeof icons.Leave, label: string, moves: Movement[]) =>
     moves.map(({ time, people }) => (
       <li key={`${label}${time}`}>
         <span className="move-icon">
@@ -154,28 +158,31 @@ function Day({ view, trip }: { view: DayView; trip: TripState }) {
         ))}
         {(view.landing.length > 0 || view.leaving.length > 0 || view.groupFlight) && (
           <ul className="moves">
-            {move(PlaneLanding, view.landing.flatMap((m) => m.people).length === 1 ? 'lands' : 'landing', view.landing)}
+            {move(icons.Arrive, view.landing.flatMap((m) => m.people).length === 1 ? say.lands : say.landing, view.landing)}
             {together && view.groupFlight && (
               <>
-                <li>
-                  <span className="move-icon" />
-                  <span className="move-time">{together.setOffBy}</span>
-                  <span>
-                    Leave {stopFor(plan, together.fromCity).name} by about now, to be at {plan.airports[together.from]?.name ?? together.from} by {together.beThereBy}
-                  </span>
-                </li>
+                {(together.setOffBy ?? together.beThereBy) && (
+                  <li>
+                    <span className="move-icon" />
+                    <span className="move-time">{together.setOffBy ?? together.beThereBy}</span>
+                    <span>
+                      {together.setOffBy ? `Leave ${stopFor(plan, together.fromCity).name} by about now` : `Be at ${start}`}
+                      {together.setOffBy && together.beThereBy && `, to be at ${start} by ${together.beThereBy}`}
+                    </span>
+                  </li>
+                )}
                 <li>
                   <span className="move-icon">
-                    <Plane size={18} aria-hidden="true" />
+                    <icons.Between size={18} aria-hidden="true" />
                   </span>
                   <span className="move-time">{together.leaves}</span>
                   <span>
-                    {together.flightNo} to {stopFor(plan, together.toCity).name}, landing {together.lands}
+                    {together.flightNo} to {stopFor(plan, together.toCity).name}, {say.landing} {together.lands}
                   </span>
                 </li>
               </>
             )}
-            {move(PlaneTakeoff, 'flying home', view.leaving)}
+            {move(icons.Leave, say.goingHome, view.leaving)}
           </ul>
         )}
       </div>

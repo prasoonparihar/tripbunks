@@ -31,5 +31,13 @@ export const DEMO: TripPlan = {
     beThereBy: '12:10',
     setOffBy: '09:40',
   },
+  priceCurrency: 'THB',
+  payCurrency: 'INR',
   budgetEachPerNight: 150_000,
+  checklist: [
+    { id: 'passport', label: 'Passport valid until mid-April 2028', hint: 'Thailand wants 6 months from the day you land', link: null },
+    { id: 'visa', label: 'Visa checked', hint: "Indian passports don't need one for up to 30 days", link: null },
+    { id: 'group-journey', label: 'Flight to Phuket booked', hint: 'FD3001, Sat 16 at 14:10', link: null },
+    { id: 'arrival-card', label: 'Thai arrival card', hint: 'Free, from 3 days before you land', link: 'https://tdac.immigration.go.th' },
+  ],
 };

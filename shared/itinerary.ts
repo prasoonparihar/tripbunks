@@ -10,19 +10,32 @@ export interface Stop {
   picture: string;
 }
 
-/** A flight the whole group takes from one place to the next. */
+/** A flight, train or bus the whole group takes from one place to the next. */
 export interface Together {
   date: string;
+  /** A flight number, or any name: "the 09:40 train". */
   flightNo: string;
+  /** Airport codes, or place names. */
   from: string;
   to: string;
   fromCity: CityId;
   toCity: CityId;
   leaves: string;
   lands: string;
-  beThereBy: string;
-  setOffBy: string;
+  beThereBy: string | null;
+  setOffBy: string | null;
 }
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  hint: string;
+  /** An https address for more, or null. */
+  link: string | null;
+}
+
+/** This item ticks itself when someone's ticket shows the journey the group takes together. */
+export const TOGETHER_ITEM = 'group-journey';
 
 /** Never changed once made: a new version of a trip is a new object. */
 export interface TripPlan {
@@ -34,6 +47,11 @@ export interface TripPlan {
   /** Where someone arrives if they don't say. Null when that can't be assumed. */
   arrivesIn: CityId | null;
   together: Together | null;
+  /** What stays are priced in, and what the group settles in. Often the same. */
+  priceCurrency: string;
+  payCurrency: string;
+  /** Things for each person to tick off before they go. */
+  checklist: readonly ChecklistItem[];
   /** The most each person wants to pay a night, in the smallest coin of the price currency. */
   budgetEachPerNight: number | null;
 }
@@ -70,6 +88,9 @@ export const ticketsDeletedOn = (plan: TripPlan): string => addDays(lastDay(plan
 
 /** Flights are accepted from the day before the trip to the day after it. */
 export const flightWindow = (plan: TripPlan): [string, string] => [addDays(firstDay(plan), -1), addDays(lastDay(plan), 1)];
+
+/** Whether anyone flies on this trip. Without airports, people just arrive and leave. */
+export const hasFlights = (plan: TripPlan): boolean => Object.keys(plan.airports).length > 0;
 
 export function stopFor(plan: TripPlan, city: CityId): Stop {
   const stop = plan.stops.find((s) => s.city === city);

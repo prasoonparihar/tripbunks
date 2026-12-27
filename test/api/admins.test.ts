@@ -195,7 +195,7 @@ describe('the list of changes', () => {
     await signedIn('asha');
     await boss.call('PUT', '/api/organise/stops/pattaya', { chosenStayId: 'pat-1', bookedCount: null });
     await boss.call('PUT', '/api/organise/stops/pattaya', { startCount: 7, bookedBy: 'rohan', bookedCount: 8 });
-    await boss.call('PUT', '/api/organise/booking/pattaya', { joinUrl: 'https://example.com/join', note: 'Door code 4455', address: '12 Made Up Road', paidPaise: 99 });
+    await boss.call('PUT', '/api/organise/booking/pattaya', { joinUrl: 'https://example.com/join', note: 'Door code 4455', address: '12 Made Up Road', paid: 99 });
     await boss.call('PUT', '/api/organise/going', { personId: 'rohan', city: 'phuket', going: false });
     const { code } = (await boss.call<{ code: string }>('POST', '/api/organise/pin-reset', { personId: 'asha' })).body;
     const lines = await activity(boss);

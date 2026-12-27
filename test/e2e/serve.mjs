@@ -12,7 +12,8 @@ const run = (command, args) => {
   if (status !== 0) process.exit(status ?? 1);
 };
 run('wrangler', ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', store]);
-run('node', ['scripts/seed.mjs', '--local', '--persist-to', store]);
+// "empty" leaves the site as it is straight after installing.
+if (process.argv[3] !== 'empty') run('node', ['scripts/seed.mjs', '--local', '--persist-to', store]);
 
 const shared = ['--port', process.argv[2] ?? '5297', '--persist-to', store, '--show-interactive-dev-session=false'];
 const pairs = Object.entries(CODES).map(([key, value]) => `${key}=${value}`);

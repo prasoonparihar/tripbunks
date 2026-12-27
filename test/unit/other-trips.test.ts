@@ -15,6 +15,9 @@ const HILLS: TripPlan = {
   airports: {},
   arrivesIn: null,
   together: null,
+  priceCurrency: 'JPY',
+  payCurrency: 'INR',
+  checklist: [],
   budgetEachPerNight: null,
 };
 
@@ -28,6 +31,9 @@ const SNOW: TripPlan = {
   airports: { NRT: { name: 'Tokyo Narita', city: 'tokyo' }, HND: { name: 'Tokyo Haneda', city: 'tokyo' }, KIX: { name: 'Osaka Kansai', city: 'kyoto' } },
   arrivesIn: 'tokyo',
   together: null,
+  priceCurrency: 'JPY',
+  payCurrency: 'INR',
+  checklist: [],
   budgetEachPerNight: 10_000,
 };
 

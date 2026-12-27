@@ -136,7 +136,7 @@ describe('sign-in cookies', () => {
 });
 
 describe('someone who adds themselves', () => {
-  const DETAILS = { paidPaise: 100_000, joinUrl: 'https://example.com/join', address: '12 Made Up Road', checkIn: '15:00', checkOut: '11:00', note: 'Key under the mat' };
+  const DETAILS = { paid: 100_000, joinUrl: 'https://example.com/join', address: '12 Made Up Road', checkIn: '15:00', checkOut: '11:00', note: 'Key under the mat' };
   const newcomer = async (name = 'Meera') => {
     const phone = new Phone();
     const { status } = await phone.call('POST', '/api/claim', { name, pin: '1234' });

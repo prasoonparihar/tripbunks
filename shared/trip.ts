@@ -1,4 +1,5 @@
 /** Everything the tabs show that is worked out rather than stored. */
+import { travelWords } from './travelWords';
 import { approvedOnly, currentFlight, planFor } from './beds';
 import { cityOn, daysOf, flightWindow, lastDay, nightsOf, stopFor, type TripPlan } from './itinerary';
 import { divideRound, eachForAllNights, shareByWeight, shareOut, splitStay } from './money';
@@ -95,7 +96,7 @@ export function stayCost(stay: Stay, beds: number[]): StayCost | null {
   };
 }
 
-/** Shares what was really paid for a booked stay. Everything here is in paise. */
+/** Shares what was really paid for a booked stay. In the currency it was paid in. */
 export interface PaidShare {
   total: number;
   /** For someone staying every night. */
@@ -104,13 +105,13 @@ export interface PaidShare {
   owed: Map<string, number> | null;
 }
 
-export function sharePaid(plan: TripPlan, paidPaise: number, city: CityId, beds: number[], people: Traveller[]): PaidShare | null {
+export function sharePaid(plan: TripPlan, paid: number, city: CityId, beds: number[], people: Traveller[]): PaidShare | null {
   const nights = nightsOf(stopFor(plan, city));
   if (beds.length !== nights.length || beds.some((n) => n <= 0)) return null;
-  const nightly = shareOut(paidPaise, nights.length);
+  const nightly = shareOut(paid, nights.length);
   const plans = approvedOnly(people).map((p) => ({ id: p.id, nights: planFor(plan, p).nights }));
   const sleepers = nights.map((night) => plans.filter((p) => p.nights.some((n) => n.night === night && n.city === city && n.need !== 'out')).map((p) => p.id));
-  return { total: paidPaise, each: eachForAllNights(nightly, beds), owed: sleepers.every((s) => s.length > 0) ? splitStay(nightly, sleepers) : null };
+  return { total: paid, each: eachForAllNights(nightly, beds), owed: sleepers.every((s) => s.length > 0) ? splitStay(nightly, sleepers) : null };
 }
 
 /** When to set off for a flight, rounded down to a quarter of an hour. Null if that would be the day before. */
@@ -239,7 +240,8 @@ export function isTime(text: string): boolean {
 /** Checks one flight, and that leaving comes after arriving. Returns plain-English problems by field. */
 export function checkFlight(plan: TripPlan, leg: Leg, input: FlightInput, other: { date: string; time: string | null } | null): FlightErrors {
   const errors: FlightErrors = {};
-  const action = leg === 'in' ? 'land' : 'leave';
+  const say = travelWords(plan);
+  const action = leg === 'in' ? say.land : 'leave';
   const [earliest, latest] = flightWindow(plan);
   if (!isDate(input.date)) errors.date = `Add the date you ${action}.`;
   else if (input.date < earliest || input.date > latest) {
@@ -256,7 +258,7 @@ export function checkFlight(plan: TripPlan, leg: Leg, input: FlightInput, other:
     const wrongDay = leaving.date < landing.date;
     const wrongTime = leaving.date === landing.date && landing.time !== null && leaving.time !== null && leaving.time <= landing.time;
     if (wrongDay || wrongTime) {
-      errors[wrongDay ? 'date' : 'time'] = leg === 'in' ? 'This is after your flight home.' : 'This is before you land.';
+      errors[wrongDay ? 'date' : 'time'] = leg === 'in' ? say.afterHome : `This is before you ${say.land}.`;
     }
   }
   return errors;

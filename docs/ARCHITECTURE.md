@@ -27,7 +27,7 @@ flowchart LR
     d1[("D1<br/>answers and stays")]
     kv[("KV<br/>ticket files")]
   end
-  fx["api.frankfurter.dev<br/>baht to rupee rate"]
+  fx["api.frankfurter.dev<br/>exchange rate"]
 
   site --- reader
   site --- rulesA
@@ -42,7 +42,7 @@ flowchart LR
 - The Worker handles `/`, `/t/*`, `/o/*` and `/api/*`. Cloudflare serves other files, such as scripts and photos, without running it.
 - `npm run deploy` publishes one Worker that serves the pages and the API. The same code can also run as a Cloudflare Pages project: `scripts/pages.mjs` bundles the Worker as `_worker.js` and lists the paths that need it.
 - While the page is on screen, the site asks for the whole trip again every 20 seconds, and also after each save. There are no live connections.
-- The exchange rate is fetched in the background after someone loads the trip. If that fails, the last known rate stays in use.
+- A trip with two currencies needs an exchange rate. It is fetched in the background after someone loads the trip. If that fails, the last known rate stays in use.
 
 ## Requests and access
 
@@ -196,7 +196,7 @@ erDiagram
 
 | Table | Holds |
 | --- | --- |
-| `trips` | The plan as JSON (`TripPlan` in `shared/itinerary.ts`), the deadlines, and a version number for the group link |
+| `trips` | The plan as JSON (`TripPlan` in `shared/itinerary.ts`), the deadlines, a version that goes up with each edit, and a version for the group link |
 | `profiles` | One person: their name and the PIN they use, as a keyed hash |
 | `members` | A person's place on one trip: name there, approval, starting plan, arrival choice, wrong-PIN count, reset code |
 | `phones`, `phone_members` | Each signed-in phone, and the trips it can open. `admin_key` marks the ones where that person is an admin |
@@ -204,12 +204,14 @@ erDiagram
 | `stops` | What is decided for each place: "Plan for" number, chosen stay, who books, booking details |
 | `stays`, `stay_rates` | Places to vote on, and their listed prices |
 | `admins`, `admin_invites`, `activity` | Who runs a trip, one-time links, and the newest 200 changes on each trip |
-| `settings` | The exchange rate |
+| `ticks` | Which checklist items each member has done |
+| `settings` | The latest exchange rate for each pair of currencies, in billionths |
 | `old_*` | A copy of the answers from before a site could hold several trips. Nothing reads it. It is empty on a new site |
 
-Every column is in `migrations/0005_trips.sql`.
+Every column is in `migrations/0005_trips.sql` and `migrations/0006_checklist_money.sql`.
 
 - **One site can hold several trips.** The site has no page for making a second one yet.
+- **Making and editing a trip.** `buildPlan` in `shared/plan.ts` turns the form into a plan or a list of problems. The browser uses it to show mistakes, and the Worker runs it again before saving. Two admins editing at once cannot overwrite each other: the second is told to reopen the form. A booked place can't be removed, and a currency can't change once amounts are typed in it.
 - **Every query is limited to one trip.** `openTrip` in `worker/trips.ts` finds the trip from the group link, and every route gets it from there. An id from another trip gets the same answer as one that does not exist. `test/api/isolation.test.ts` checks this with two trips.
 - The database itself refuses a vote by someone on one trip for a stay on another.
 - `activity` copies names in, so it still makes sense after someone is removed.
@@ -270,6 +272,7 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | Method and path | Who may call it | What it does |
 | --- | --- | --- |
 | `GET /api/trip` | Group link | The whole trip, with private details removed as shown above |
+| `POST /api/set-up` | Owner's cookie, on a site with no trip | Make the first trip and become its admin |
 | `POST /api/claim` | Group link | Sign in, set a first PIN, use a reset code, or add a new name. With the owner's cookie, also replace a PIN |
 | `POST /api/become-admin` | Signed in, with the owner's cookie | Become an admin |
 | `POST /api/become-admin/accept` | Signed in as the invited person | Use up a one-time admin link |
@@ -288,6 +291,8 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `POST /api/organise/approve` | Admin | Approve someone who added themselves |
 | `DELETE /api/organise/people/:id` | Admin | Remove someone who is not in the starting plan |
 | `PUT /api/organise/quote/:stayId` | Admin | Save or clear a real quote |
+| `PUT /api/organise/plan` | Admin | Save an edited trip. Returns who must check their nights again |
+| `POST /api/organise/people` | Admin | Add a name for a friend to pick |
 | `PUT /api/organise/dates` | Admin | Change the reply and booking deadlines |
 | `POST /api/organise/admins` | Admin | Make a one-time admin link |
 | `DELETE /api/organise/admins/:id` | Admin | Remove an admin. The last one stays |
@@ -299,9 +304,11 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 
 | To change | Look in |
 | --- | --- |
-| People, starting plan, stays, listed prices, first deadlines | `seed/trip.json` |
-| Trip name, places, dates, group flight, airports, budget | `shared/demo.ts`, before you load the seed. The site then keeps its own copy in `trips.plan` |
-| The set of places | `shared/demo.ts`, `stops` in `seed/trip.json`, photos in `public/photos/` |
+| The demo's people, starting plan, stays and prices | `seed/trip.json` |
+| A trip's name, places, dates, currencies and checklist | Nowhere in the code: open Organise, then "Edit the trip" |
+| The demo trip's plan | `shared/demo.ts` |
+| What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/TripForm.tsx`, `public/photos/` |
+| "Flights" or plain "travel" wording | `shared/travelWords.ts` |
 | Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
 | Cost splitting and rounding | `shared/money.ts`, `sharePaid` in `shared/trip.ts` |
@@ -315,7 +322,7 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | Title before the trip loads | `index.html` |
 | Invitation and reminder messages | `shared/message.ts` |
 | Transfers, prices, places nearby, when to leave for the flight home | `src/lib/guide.ts`, `src/screens/Booked.tsx` |
-| Checklist | `Checklist` in `src/screens/Trip.tsx`, `Prefs` in `shared/api.ts`, `savePrefs` in `worker/index.ts`, the `prefs` table |
+| How the checklist looks and saves | `Checklist` in `src/screens/Trip.tsx`, `savePrefs` in `worker/index.ts`, the `ticks` table |
 | Security headers | `worker/csp.ts`, `page` in `worker/index.ts`, `public/_headers` |
 
 ## Design decisions
@@ -336,5 +343,5 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | The reader leaves a field empty when in doubt | Tickets have no common layout, and the person confirms the result (`shared/ticket.ts`). |
 | File type comes from the first bytes | The name and the browser's claim are not trusted (`worker/tickets.ts`). |
 | Dates and times are never converted | They stay exactly as printed on the ticket (`shared/types.ts`). |
-| Money is whole satang or paise | Shares can then add up exactly to the total (`shared/money.ts`). |
+| Money is a whole number of the smallest coin | Shares can then add up exactly to the total (`shared/money.ts`). |
 | The starting plan is kept apart from confirmed flights | It is never overwritten (`migrations/0001_init.sql`), so bed counts can compare the two. |

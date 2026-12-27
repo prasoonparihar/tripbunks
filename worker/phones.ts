@@ -74,7 +74,7 @@ async function fromOldCookies(request: Request, env: Env, tripId: string): Promi
 }
 
 /** Signs a phone in to one trip, in place of anyone else who was signed in to that trip on it. */
-export async function signIn(request: Request, env: Env, tripId: string, phone: string | null, memberId: string): Promise<string[]> {
+export async function signIn(request: Request, env: Env, tripId: string, phone: string | null, memberId: string): Promise<{ phone: string; cookies: string[] }> {
   const added = phone === null ? await addPhone(env, request) : null;
   const id = phone ?? added!.phone;
   await env.DB.batch([
@@ -82,7 +82,7 @@ export async function signIn(request: Request, env: Env, tripId: string, phone: 
     signOut(env, tripId, id),
     env.DB.prepare('INSERT INTO phone_members (phone_id, member_id) SELECT ?, id FROM members WHERE id = ? AND trip_id = ? ON CONFLICT DO UPDATE SET signed_in = 1').bind(id, memberId, tripId),
   ]);
-  return added?.cookies ?? [];
+  return { phone: id, cookies: added?.cookies ?? [] };
 }
 
 /** Signs a phone out of one trip. */

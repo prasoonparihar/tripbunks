@@ -1,5 +1,6 @@
 /** Turns the demo plan and seed/trip.json into SQL for an empty database. Run on any other, it fails and changes nothing. */
 import { DEMO } from '../shared/demo.ts';
+import { parseAmount, type Rate } from '../shared/money.ts';
 
 /** The trip that GROUP_CODE opens. */
 const FIRST = 'first';
@@ -7,7 +8,7 @@ const FIRST = 'first';
 export interface SeedData {
   replyBy: string;
   bookBy: string;
-  rate: { inrPerThbE4: number; date: string };
+  rate: Rate;
   people: {
     id: string;
     name: string;
@@ -30,8 +31,8 @@ export interface SeedData {
     bedNote: string;
     minNights: number;
     checkedOn: string;
-    /** Listed price per night in baht, by date. */
-    baht: Record<string, number>;
+    /** Listed price per night, by date, in the plan's price currency. */
+    prices: Record<string, number>;
     goodToKnow: string[];
     watchOut: string[];
   }[];
@@ -41,9 +42,9 @@ const q = (value: string | number | null): string =>
   value === null ? 'NULL' : typeof value === 'number' ? String(value) : `'${value.replace(/'/g, "''")}'`;
 const row = (...values: (string | number | null)[]) => `(${values.map(q).join(', ')})`;
 
-function satang(baht: number): number {
-  const value = Math.round(baht * 100);
-  if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError(`Not a price: ${baht}`);
+function price(amount: number): number {
+  const value = parseAmount(String(amount), DEMO.priceCurrency);
+  if (!value) throw new RangeError(`Not a price: ${amount}`);
   return value;
 }
 
@@ -52,7 +53,7 @@ export const COUNT_PEOPLE = 'SELECT COUNT(*) AS people FROM members';
 
 export function seedStatements(data: SeedData): string[] {
   return [
-    `INSERT INTO settings (key, value) VALUES ${row('rate', JSON.stringify({ ...data.rate, fetchedAt: 0 }))}`,
+    `INSERT INTO settings (key, value) VALUES ${row(`rate:${data.rate.from}:${data.rate.to}`, JSON.stringify({ ...data.rate, fetchedAt: 0 }))}`,
     `INSERT INTO trips (id, plan, reply_by, book_by, is_first, created_at) VALUES ${row(FIRST, JSON.stringify(DEMO), data.replyBy, data.bookBy, 1, Date.now())}`,
     ...data.people.map(
       (p, i) =>
@@ -69,6 +70,6 @@ export function seedStatements(data: SeedData): string[] {
       const columns = ['id', 'trip_id', 'city', 'position', 'name', 'area', 'url', 'sleeps', 'double_beds', 'single_beds', 'bed_note', 'min_nights', 'checked_on', 'good_to_know', 'watch_out'];
       return `INSERT INTO stays (${columns.join(', ')}) VALUES ${values}`;
     }),
-    ...data.stays.flatMap((s) => Object.entries(s.baht).map(([night, baht]) => `INSERT INTO stay_rates (stay_id, night, amount_minor) VALUES ${row(s.id, night, satang(baht))}`)),
+    ...data.stays.flatMap((s) => Object.entries(s.prices).map(([night, amount]) => `INSERT INTO stay_rates (stay_id, night, amount_minor) VALUES ${row(s.id, night, price(amount))}`)),
   ];
 }

@@ -6,11 +6,8 @@ import type { ArrivalChoice, CityId, Need, Sharing, Stay, Traveller, Vote } from
 export interface Prefs {
   sharing: Sharing;
   note: string;
-  /** The checklist. */
-  passport: boolean;
-  visa: boolean;
-  phuketFlight: boolean;
-  arrivalCard: boolean;
+  /** Ids of the checklist items they have ticked. */
+  done: string[];
 }
 
 export interface TicketInfo {
@@ -33,7 +30,8 @@ export interface PersonView extends Traveller {
 
 /** What people need to find and pay for a booked stay. */
 export interface Booking {
-  paidPaise: number | null;
+  /** In the currency the group settles in. */
+  paid: number | null;
   /** The booking site's own invitation for guests. Anyone who opens it can join, so it is private. */
   joinUrl: string | null;
   /** The exact address, or a link to it on a map. */
@@ -56,13 +54,16 @@ export interface StopState {
 
 export interface TripState {
   plan: TripPlan;
+  /** Goes up with every change to the plan. */
+  version: number;
   people: PersonView[];
   stays: Stay[];
   stops: StopState[];
   votes: Vote[];
   replyBy: string;
   bookBy: string;
-  rate: Rate;
+  /** Null while it isn't known, or when prices are already in the currency the group settles in. */
+  rate: Rate | null;
   me: string | null;
   /** Whether you are an admin on this device. */
   admin: boolean;

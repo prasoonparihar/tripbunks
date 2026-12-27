@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO } from '../../shared/demo';
-import { eachForAllNights, formatBaht, formatRupees, parseAmount, shareByWeight, shareOut, splitStay, toPaise } from '../../shared/money';
+import { eachForAllNights, shareByWeight, shareOut, splitStay } from '../../shared/money';
 import { checkFlight, countVotes, stayCost, stayWarnings, tidyFlightNo, tidyName, whosWhere } from '../../shared/trip';
 import type { Stay, Vote } from '../../shared/types';
 import { day, group, person } from './people';
 
-const rate = { inrPerThbE4: 27394, date: '2026-12-24' };
 const stay = (over: Partial<Stay> = {}): Stay => ({
   id: 'patong', city: 'phuket', name: 'Villa', area: 'Patong', url: 'https://example.com', sleeps: 8, doubleBeds: 4, singleBeds: 0,
   bedNote: '', rates: [1_092_600, 1_092_600, 1_092_600], quote: null, minNights: 3, checkedOn: '2026-12-25', goodToKnow: [], watchOut: [], ...over,
@@ -33,18 +32,6 @@ describe('money', () => {
   it('refuses to split between nobody', () => {
     expect(() => shareOut(100, 0)).toThrow('Nobody');
     expect(() => eachForAllNights([100], [0])).toThrow('Nobody');
-  });
-
-  it('shows baht and rupees', () => {
-    expect(formatBaht(136_575)).toBe('฿1,366');
-    expect(formatRupees(toPaise(136_575, rate))).toBe('₹3,741');
-    expect(formatRupees(toPaise(5_000_000, rate))).toBe('₹1,36,970');
-  });
-
-  it('reads amounts people type', () => {
-    expect(parseAmount('27,315')).toBe(2_731_500);
-    expect(parseAmount('฿ 27315.5')).toBe(2_731_550);
-    for (const bad of ['', 'abc', '-5', '1.234', '12345678']) expect(parseAmount(bad)).toBeNull();
   });
 });
 

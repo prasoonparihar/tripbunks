@@ -62,12 +62,12 @@ it('turns the trip that was there into the first of several, and keeps every ans
     arrivalChoice: 'near', nightsConfirmed: true, approved: true, claimed: true,
     confirmed: { in: { date: '2027-10-14', time: '22:00', flightNo: 'AB1', airport: 'BKK', source: 'ticket' }, out: { date: '2027-10-19', time: null } },
     answers: [{ night: '2027-10-15', answer: 'maybe', by: 'self' }],
-    private: { prefs: { sharing: 'own-bed', note: 'Light sleeper', passport: true, visa: false, phuketFlight: true, arrivalCard: false }, tickets: [{ id: 't1', mime: 'image/png', bytes: 3 }] },
+    private: { prefs: { sharing: 'own-bed', note: 'Light sleeper', done: ['passport', 'group-journey'] }, tickets: [{ id: 't1', mime: 'image/png', bytes: 3 }] },
   });
   expect(trip.people.map((p) => [p.name, p.claimed, p.approved])).toEqual([['Asha', true, true], ['Rohan', true, false], ['Maya', false, true]]);
   expect(trip.people[1]!.private!.lockouts).toBe(2);
   expect(trip.stops.map((s) => [s.city, s.startCount])).toEqual([['bangkok', 4], ['pattaya', 5], ['phuket', 8]]);
-  expect(trip.stops[2]).toMatchObject({ bookedBy: 'asha', chosenStayId: 's1', bookedCount: 7, booking: { paidPaise: 999, address: '12 Made Up Road' } });
+  expect(trip.stops[2]).toMatchObject({ bookedBy: 'asha', chosenStayId: 's1', bookedCount: 7, booking: { paid: 999, address: '12 Made Up Road' } });
   expect(trip.stays[0]).toMatchObject({ id: 's1', quote: 123456, rates: [5000, null, null] });
   expect(trip.votes).toEqual([{ personId: 'asha', stayId: 's1', value: 'love' }]);
 });

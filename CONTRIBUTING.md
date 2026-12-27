@@ -35,7 +35,7 @@ npm run e2e
 - Put types on exported functions. Prefer small, pure functions.
 - Do not hide errors in an empty `catch`.
 - Every rule in `shared/` needs a unit test. API changes need a test in `test/api/`.
-- Money is whole minor units (satang or paise) held as integers, never floats.
+- Money is whole minor units (such as cents or paise) held as integers, never floats.
 - Dates and times are local wall-clock text, such as `2027-10-13` and `07:20`. Never convert time zones.
 - Text people type is untrusted. Show it as text, never as HTML.
 - Never edit a migration that has been released. Add a new numbered file.

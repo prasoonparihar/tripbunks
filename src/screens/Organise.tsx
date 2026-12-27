@@ -2,35 +2,28 @@
 import { Check, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { isFinished, type Booking, type PersonView, type StopState, type TripState } from '../../shared/api';
-import { approvedOnly, bedsFor, currentFlight, headcounts, landsIn, planFor, type Flag, type NightCount } from '../../shared/beds';
-import { firstDay, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
+import { approvedOnly, bedsFor, currentFlight, headcounts, landsIn, planFor, type NightCount } from '../../shared/beds';
+import { firstDay, lastDay, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
 import { inviteMessage, reminderMessage } from '../../shared/message';
-import { formatBaht, parseAmount, splitStay } from '../../shared/money';
+import { formatMoney, parseAmount, plainAmount, splitStay } from '../../shared/money';
 import { countVotes, nightlyCosts, sharePaid, stayWarnings } from '../../shared/trip';
 import type { Leg, Sharing } from '../../shared/types';
-import { count, listOf, longDay, overNights, shortDay } from '../../shared/words';
+import { capital, travelWords } from '../../shared/travelWords';
+import { count, dateRange, listOf, longDay, overNights, shortDay } from '../../shared/words';
 import { api, groupCode } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { photo } from '../lib/look';
-import { Avatar, CityChip, Field, Money, Problem, Rupees, Segments, Share, tone, usePlan } from '../ui';
+import { Avatar, CityChip, Field, Money, Problem, Paid, Segments, Share, tone, usePlan } from '../ui';
 import { Admins, Changes } from './Admins';
+import type { Step } from './Flow';
 import { startCounts } from './Stays';
 
 type Refresh = () => Promise<void>;
 
-const FLAG_TEXT: Record<Flag, string> = {
-  'early-check-in': 'Lands before rooms open',
-  'landing-time-missing': 'Landing time missing',
-  'leaving-time-missing': 'Flight home time missing',
-  'lands-before-trip': 'Lands before the trip starts',
-  'no-landing': 'No flight in yet',
-  'no-leaving': 'No flight home yet',
-};
 const SHARING_TEXT: Record<Sharing, string> = { double: 'Happy to share', 'own-bed': 'Own bed', 'own-room': 'Own room' };
-const STEP_TEXT = { flights: 'flights', nights: 'cities', prefs: 'room' } as const;
-const missing = (p: PersonView) => (Object.keys(STEP_TEXT) as (keyof typeof STEP_TEXT)[]).filter((s) => !p.steps[s]).map((s) => STEP_TEXT[s]);
+const missing = (plan: TripPlan, p: PersonView) => Object.entries({ flights: travelWords(plan).stepInText, nights: 'places', prefs: 'room' } as const).filter(([step]) => !p.steps[step as Step]).map(([, text]) => text);
 
-export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh: Refresh }) {
+export function Organise({ trip: everyone, refresh, onEdit }: { trip: TripState; refresh: Refresh; onEdit: () => void }) {
   const trip = { ...everyone, people: approvedOnly(everyone.people) };
   const { plan } = trip;
   const newcomers = everyone.people.filter((p) => !p.approved);
@@ -60,6 +53,15 @@ export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh
           {newcomers.length > 0 && <Newcomers people={newcomers} refresh={refresh} />}
           <Chase trip={trip} waiting={waiting} />
           <People trip={trip} refresh={refresh} />
+          <section className="card is-trip" aria-labelledby="edit-title">
+            <h2 id="edit-title">The trip</h2>
+            <p className="hint">
+              {plan.name}, {dateRange(firstDay(plan), lastDay(plan))}. {listOf(plan.stops.map((s) => s.name))}.
+            </p>
+            <button type="button" className="button button-quiet" onClick={onEdit}>
+              Edit the trip
+            </button>
+          </section>
           <Dates trip={trip} refresh={refresh} />
           <Admins trip={trip} refresh={refresh} />
           <Changes />
@@ -114,7 +116,7 @@ function Chase({ trip, waiting }: { trip: TripState; waiting: PersonView[] }) {
   const link = `${location.origin}/t/${groupCode()}`;
   const others = waiting.filter((p) => p.id !== trip.me);
   const message = nobodyYet ? inviteMessage(trip.plan, link, trip.replyBy) : reminderMessage(trip.plan, link, trip.replyBy, others.map((p) => p.name));
-  if (others.length === 0) return null;
+  if (others.length === 0 && !nobodyYet) return null;
   return (
     <section className="card" aria-labelledby="chase-title">
       <h2 id="chase-title">{nobodyYet ? 'Invite everyone' : `Chase ${count(others.length, 'person', 'people')}`}</h2>
@@ -271,7 +273,8 @@ function CityPanel({ stop, state, counts, trip, refresh }: { stop: Stop; state: 
 
       <details>
         <summary>Type in real quotes</summary>
-        <p className="hint">The total for {count(nightsOf(stop).length, 'night')}, in baht. Everyone's cost updates.</p>
+        {stays.length === 0 && <p className="hint">There are no stays here yet.</p>}
+        <p className="hint" hidden={stays.length === 0}>The total for {count(nightsOf(stop).length, 'night')}, in {trip.plan.priceCurrency}. Everyone's cost updates.</p>
         {stays.map((s) => (
           <Quote key={`${s.id}-${s.quote}`} stayId={s.id} name={s.name} quote={s.quote} refresh={refresh} />
         ))}
@@ -283,7 +286,8 @@ function CityPanel({ stop, state, counts, trip, refresh }: { stop: Stop; state: 
 
 /** What everyone sees on the stay's page once it is booked. */
 function BookingForm({ stop, booking, refresh }: { stop: Stop; booking: Booking; refresh: Refresh }) {
-  const [paid, setPaid] = useState(booking.paidPaise === null ? '' : String(booking.paidPaise / 100));
+  const { payCurrency } = usePlan();
+  const [paid, setPaid] = useState(booking.paid === null ? '' : plainAmount(booking.paid, payCurrency));
   const [form, setForm] = useState({ joinUrl: booking.joinUrl ?? '', address: booking.address ?? '', checkIn: booking.checkIn ?? '', checkOut: booking.checkOut ?? '', note: booking.note ?? '' });
   const [wrong, setWrong] = useState(false);
   const { saving, problem, save } = useSave(refresh);
@@ -298,10 +302,10 @@ function BookingForm({ stop, booking, refresh }: { stop: Stop; booking: Booking;
         className="booking-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const amount = paid.trim() === '' ? null : parseAmount(paid);
+          const amount = paid.trim() === '' ? null : parseAmount(paid, payCurrency);
           const isWrong = paid.trim() !== '' && !amount;
           setWrong(isWrong);
-          if (!isWrong) void save(() => api.organise.booking(stop.city, { paidPaise: amount, ...form }));
+          if (!isWrong) void save(() => api.organise.booking(stop.city, { paid: amount, ...form }));
         }}
       >
         <Field label="Exact address, or a map link" hint="gives everyone directions to the door" error={problem?.fields['address']}>
@@ -315,7 +319,7 @@ function BookingForm({ stop, booking, refresh }: { stop: Stop; booking: Booking;
             <input type="time" {...field('checkOut')} />
           </Field>
         </div>
-        <Field label="Total paid, in rupees" error={wrong ? 'Type an amount such as 1,05,432.10.' : problem?.fields['paidPaise']}>
+        <Field label="Total paid" hint={payCurrency} error={wrong ? `Type an amount such as ${formatMoney(1_250_000, payCurrency)}.` : problem?.fields['paid']}>
           <input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} />
         </Field>
         <Field label="Invitation link" hint="lets them join the booking" error={problem?.fields['joinUrl']}>
@@ -334,7 +338,7 @@ function BookingForm({ stop, booking, refresh }: { stop: Stop; booking: Booking;
 }
 
 function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState['stays'][number]; state: StopState; beds: number[]; trip: TripState }) {
-  const paid = state.booking?.paidPaise ? sharePaid(trip.plan, state.booking.paidPaise, stop.city, beds, trip.people)?.owed : null;
+  const paid = state.booking?.paid ? sharePaid(trip.plan, state.booking.paid, stop.city, beds, trip.people)?.owed : null;
   if (paid) {
     return (
       <details>
@@ -345,7 +349,7 @@ function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState
             .map((p) => (
               <li key={p.id}>
                 <span>{p.name}</span>
-                <Rupees paise={paid.get(p.id)!} rate={trip.rate} />
+                <Paid amount={paid.get(p.id)!} rate={trip.rate} />
               </li>
             ))}
         </ul>
@@ -366,7 +370,7 @@ function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState
           .map((p) => (
             <li key={p.id}>
               <span>{p.name}</span>
-              <Money satang={owed.get(p.id)!} rate={trip.rate} />
+              <Money amount={owed.get(p.id)!} rate={trip.rate} />
             </li>
           ))}
       </ul>
@@ -376,7 +380,8 @@ function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState
 }
 
 function Quote({ stayId, name, quote, refresh }: { stayId: string; name: string; quote: number | null; refresh: Refresh }) {
-  const [text, setText] = useState(quote === null ? '' : formatBaht(quote).slice(1));
+  const { priceCurrency } = usePlan();
+  const [text, setText] = useState(quote === null ? '' : plainAmount(quote, priceCurrency));
   const [wrong, setWrong] = useState(false);
   const { saving, problem, save } = useSave(refresh);
   return (
@@ -384,14 +389,14 @@ function Quote({ stayId, name, quote, refresh }: { stayId: string; name: string;
       className="quote"
       onSubmit={(e) => {
         e.preventDefault();
-        const amount = text.trim() === '' ? null : parseAmount(text);
+        const amount = text.trim() === '' ? null : parseAmount(text, priceCurrency);
         const isWrong = text.trim() !== '' && (amount === null || amount === 0);
         setWrong(isWrong);
         if (!isWrong) void save(() => api.organise.quote(stayId, amount));
       }}
     >
-      <Field label={name} error={wrong ? 'Type an amount in baht, such as 27,315.' : problem?.message}>
-        <input inputMode="decimal" placeholder="฿ total" value={text} onChange={(e) => setText(e.target.value)} />
+      <Field label={name} error={wrong ? `Type an amount such as ${formatMoney(1_250_000, priceCurrency)}.` : problem?.message}>
+        <input inputMode="decimal" placeholder={`${priceCurrency} total`} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       <button className="button button-quiet" disabled={saving}>
         {saving ? 'Saving…' : 'Save'}
@@ -413,7 +418,29 @@ function People({ trip, refresh }: { trip: TripState; refresh: Refresh }) {
           </li>
         ))}
       </ul>
+      <AddName refresh={refresh} />
     </section>
+  );
+}
+
+function AddName({ refresh }: { refresh: Refresh }) {
+  const [name, setName] = useState('');
+  const { saving, problem, save } = useSave(refresh);
+  return (
+    <form
+      className="quote"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim() !== '') void save(() => api.organise.addName(name)).then((saved) => saved && setName(''));
+      }}
+    >
+      <Field label="Add a name" hint="for them to pick" error={problem?.message}>
+        <input maxLength={24} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <button className="button button-quiet" disabled={saving}>
+        {saving ? 'Adding…' : 'Add'}
+      </button>
+    </form>
   );
 }
 
@@ -444,21 +471,16 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
     setConfirming(null);
   };
   const { prefs = null, tickets = [], locked = false, lockouts = 0 } = person.private ?? {};
-  const todo = [
-    prefs && !prefs.passport && 'passport',
-    prefs && !prefs.visa && 'visa',
-    prefs && !prefs.phuketFlight && trip.together && `flight to ${stopFor(trip, trip.together.toCity).name}`,
-    prefs && !prefs.arrivalCard && 'arrival card',
-  ].filter((x): x is string => Boolean(x));
+  const todo = prefs ? trip.checklist.filter((item) => !prefs.done.includes(item.id)).map((item) => item.label) : [];
   const facts: [string, React.ReactNode][] = [
-    ['Lands', flightLine(trip, person, 'in')],
-    ['Flies home', flightLine(trip, person, 'out')],
+    [capital(travelWords(trip).lands), flightLine(trip, person, 'in')],
+    [travelWords(trip).goesHome, flightLine(trip, person, 'out')],
   ];
   if (lockouts > 0) facts.push(['Sign-in', `${locked ? 'Locked now. ' : ''}Wrong PINs have locked this name ${count(lockouts, 'time')} since they last signed in`]);
   if (person.resetting) facts.push(['PIN', 'Reset. Waiting for them to use their code']);
-  if (plan.flags.length > 0) facts.push(['Check', plan.flags.map((f) => FLAG_TEXT[f]).join('. ')]);
+  if (plan.flags.length > 0) facts.push(['Check', plan.flags.map((f) => travelWords(trip).flags[f]).join('. ')]);
   if (prefs) facts.push(['Sleeping', SHARING_TEXT[prefs.sharing] + (prefs.note ? `. "${prefs.note}"` : '')]);
-  if (todo.length > 0) facts.push(['Still to do', listOf(todo)]);
+  if (todo.length > 0) facts.push(['Still to do', todo.join('. ')]);
   if (tickets.length > 0) {
     facts.push([
       'Tickets',
@@ -475,7 +497,7 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
       <summary>
         <Avatar id={person.id} size={36} ready={isFinished(person)} />
         <strong>{person.name}</strong>
-        <span>{isFinished(person) ? 'Ready' : person.claimed ? `Needs ${listOf(missing(person))}` : 'Not started'}{locked ? ' · Locked' : ''}</span>
+        <span>{isFinished(person) ? 'Ready' : person.claimed ? `Needs ${listOf(missing(trip, person))}` : 'Not started'}{locked ? ' · Locked' : ''}</span>
       </summary>
       <dl className="facts">
         {facts.map(([term, detail]) => (

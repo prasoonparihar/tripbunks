@@ -3,8 +3,8 @@ import type { TripState } from '../../shared/api';
 import { seedStatements, type SeedData } from '../../seed/sql';
 import trip from '../../seed/trip.json';
 
-const stay = (id: string, city: string, baht: Record<string, number>) => ({
-  id, city, baht, name: `Stay ${id}`, area: 'Somewhere', url: 'https://example.com/', sleeps: 8, doubleBeds: 4, singleBeds: 0,
+const stay = (id: string, city: string, prices: Record<string, number>) => ({
+  id, city, prices, name: `Stay ${id}`, area: 'Somewhere', url: 'https://example.com/', sleeps: 8, doubleBeds: 4, singleBeds: 0,
   bedNote: '4 double beds', minNights: 1, checkedOn: '2026-12-25', goodToKnow: ['Near the beach'], watchOut: ["Can't be loud"],
 });
 
@@ -31,7 +31,7 @@ export async function reset(): Promise<void> {
   await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await seed();
   // A fresh rate, so tests never call the real exchange-rate service.
-  await env.DB.prepare("UPDATE settings SET value = json_set(value, '$.fetchedAt', ?) WHERE key = 'rate'").bind(Date.now()).run();
+  await env.DB.prepare("UPDATE settings SET value = json_set(value, '$.fetchedAt', ?) WHERE key LIKE 'rate:%'").bind(Date.now()).run();
 }
 
 export interface Reply<T = Record<string, unknown>> {

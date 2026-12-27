@@ -1,4 +1,4 @@
-/** The first thing everyone sees: the three cities as a story, and names to tap. */
+/** The first thing everyone sees: the places as a story, and names to tap. */
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { isReady, type PersonView, type TripState } from '../../shared/api';
@@ -34,7 +34,7 @@ export function Cover({ trip, purpose, refresh }: { trip: TripState; purpose: Pu
       <div className="cover-shade" />
 
       <div className="cover-top">
-        <div className="story-bars" role="group" aria-label="Cities">
+        <div className="story-bars" role="group" aria-label="Places">
           {stops.map((s, i) => (
             <button key={s.city} type="button" className={i < slide ? 'is-past' : i === slide ? 'is-now' : ''} aria-label={s.name} aria-pressed={i === slide} onClick={() => setSlide(i)}>
               <span key={`${s.city}-${slide}`} onAnimationEnd={() => setSlide((slide + 1) % stops.length)} />

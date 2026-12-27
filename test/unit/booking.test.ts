@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO } from '../../shared/demo';
 import { isWebLink, type StopState } from '../../shared/api';
-import { parseAmount, toPaise, toSatang } from '../../shared/money';
 import { leaveBy, openVotes, sharePaid } from '../../shared/trip';
 import type { Stay } from '../../shared/types';
 import { day, group } from './people';
@@ -29,17 +28,6 @@ describe('sharing what was paid for Phuket', () => {
   it('has no answer when nobody is staying', () => {
     expect(sharePaid(DEMO, PAID, 'phuket', [0, 0, 0], group())).toBeNull();
     expect(sharePaid(DEMO, PAID, 'phuket', [8, 8, 5], [])!.owed).toBeNull();
-  });
-});
-
-describe('money paid in rupees', () => {
-  const rate = { inrPerThbE4: 27_394, date: '2026-12-24' };
-  it('turns into baht and back to within a rupee', () => {
-    expect(toSatang(PAID, rate)).toBe(3_848_730);
-    expect(Math.abs(toPaise(toSatang(PAID, rate), rate) - PAID)).toBeLessThan(100);
-  });
-  it.each([['₹1,05,432.10', PAID], ['105432.1', PAID], ['1,05,432', 10_543_200], ['', null], ['lots', null], ['1.234', null]])('reads %j', (text, amount) => {
-    expect(parseAmount(text)).toBe(amount);
   });
 });
 

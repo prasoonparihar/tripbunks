@@ -8,7 +8,7 @@ import type { Stay } from '../../shared/types';
 import { count, shortDay } from '../../shared/words';
 import { GUIDES, mapRoute, mapSearch } from '../lib/guide';
 import { stayPhoto } from '../lib/look';
-import { Money, Rupees } from '../ui';
+import { Money, Paid } from '../ui';
 
 export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop: Stop; state: StopState; beds: number[]; me: PersonView; trip: TripState }) {
   const { plan } = trip;
@@ -17,7 +17,7 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
   const picture = stayPhoto(plan, stay);
   const guide = GUIDES[stop.city];
   const booker = trip.people.find((p) => p.id === state.bookedBy);
-  const share = booking?.paidPaise ? sharePaid(plan, booking.paidPaise, stop.city, beds, trip.people) : null;
+  const share = booking?.paid ? sharePaid(plan, booking.paid, stop.city, beds, trip.people) : null;
   const mine = share?.owed?.get(me.id);
   const myNights = planFor(plan, me).nights.filter((n) => n.city === stop.city && n.need !== 'out').length;
 
@@ -63,10 +63,10 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
               <Wallet size={19} aria-hidden="true" /> Your share
             </h3>
             <p className="big-money">
-              <Rupees paise={mine} rate={trip.rate} />
+              <Paid amount={mine} rate={trip.rate} />
             </p>
             <p className="hint">
-              For your {count(myNights, 'night')}, out of <Rupees paise={share.total} rate={trip.rate} /> in all. Each night is split between the people there that night, so it changes if the numbers do.
+              For your {count(myNights, 'night')}, out of <Paid amount={share.total} rate={trip.rate} /> in all. Each night is split between the people there that night, so it changes if the numbers do.
             </p>
           </section>
         )}
@@ -120,7 +120,7 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
                 <li key={r.name}>
                   <strong>{r.name}</strong>
                   <span className="ride-price">
-                    <Money satang={r.satang[0]} rate={trip.rate} /> to <Money satang={r.satang[1]} rate={trip.rate} />
+                    <Money amount={r.price[0]} rate={trip.rate} /> to <Money amount={r.price[1]} rate={trip.rate} />
                   </span>
                   <span>{r.text}.</span>
                 </li>

@@ -83,28 +83,30 @@ In `wrangler.jsonc`, replace the two ids made of zeros:
 
 If you gave the database another name, change `database_name` too. Change `name` if you want a different address. It becomes `https://NAME.YOUR-ACCOUNT.workers.dev`.
 
-## 4. Set your places and dates
+## 4. Choose how to start
 
-They are in `shared/demo.ts`. Change them before you load the seed in step 6, because the site then keeps its own copy.
+**Make the trip on the site (simplest).** Skip step 5 and do not run `npm run seed:live`. You fill in a form after deploying. For now there is no page for adding stays, so the group can plan nights and beds but has nothing to vote on.
+
+**Load it from files.** Do this if you want stays to vote on. Follow step 5.
 
 Stored tickets are deleted a week after the last day. A phone stays signed in for 180 days after it was last used.
 
-## 5. Add your own people and stays
+## 5. Only if you load from files: add your people and stays
 
-Edit `seed/trip.json` first. It holds the demo trip until you do. Deploying never loads it by itself.
+Put your places and dates in `shared/demo.ts`, and the rest in `seed/trip.json`. Both hold the demo trip until you change them. After loading, admins can edit the trip on the site.
 
-| Field | What to put there |
+| Field in `seed/trip.json` | What to put there |
 | --- | --- |
 | `replyBy`, `bookBy` | Deadlines. An admin can change them later on the site. |
-| `rate` | Rupees per baht in ten-thousandths (2.7394 is `27394`), and its date. It is refreshed after the first visit. |
+| `rate` | The first exchange rate: `from`, `to`, the `date`, and `e9`, which is the rate in billionths (2.7394 is `2739400000`). It is refreshed after the first visit. |
 | `people[].id` | A short, unique id in lower-case letters. |
 | `people[].name` | The name everyone sees, 24 characters at most. |
 | `people[].land`, `leave` | The flight date and local time you expect. Use `null` for an unknown time. |
 | `people[].ticket` | Optional confirmed flights. Leave it out if you want people to confirm for themselves. |
-| `stops` | The number of beds to plan for in each city. Keep all three cities. |
-| `stays` | Your options. `baht` is the listed price per night by date. Use `{}` if you do not know it. |
+| `stops` | The number of beds to plan for in each place. List the same places as `shared/demo.ts`. |
+| `stays` | Your options. `prices` is the listed price per night by date. Use `{}` if you do not know it. |
 
-People can also add themselves on the site, so the list does not have to be complete. You then approve them in the Organise tab. Someone from this file can be taken off a city on the site, but not removed. That needs a [database command](#remove-someone-who-was-in-the-seed-file).
+People can also add themselves on the site, so the list does not have to be complete. You then approve them in the Organise tab. Someone from this file can be taken off a place on the site, but not removed. That needs a [database command](#remove-someone-who-was-in-the-seed-file).
 
 Check the result locally. This deletes only the local database:
 
@@ -122,12 +124,11 @@ The seed only fills an empty database. Once there are people in it, running the 
 npm run check
 npm test
 npm run deploy
-npm run seed:live
 ```
 
-`npm run deploy` makes the tables and puts the site online with an empty database. `npm run seed:live` then loads the people and stays from `seed/trip.json`. Run it once. If there are already people in the database, it changes nothing.
+This builds the site, makes the tables and puts it online with an empty database. The site stays closed until you set the secrets in the next step.
 
-The last command builds the site, sets up the live database, loads `seed/trip.json` if the database is empty, and publishes the Worker. The site stays closed until you set the secrets in the next step.
+Only if you are loading from files, also run `npm run seed:live`, once. If there are already people in the database, it changes nothing.
 
 ## 7. Set the three secrets (not tested)
 
@@ -156,11 +157,11 @@ Do not reuse the values from `.dev.vars`. If the site says "This site is not set
 ## 8. Check it, then send the link
 
 1. Open `https://NAME.YOUR-ACCOUNT.workers.dev`. In a private window it should say you need the group link.
-2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. Pick your own name, choose a PIN and press "Become an admin". You should land on the Organise tab. Keep this link to yourself.
-3. Open `https://NAME.YOUR-ACCOUNT.workers.dev/t/GROUP_CODE` in a private window. You should see the names, but no Organise tab.
+2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. On an empty site you fill in "Make your trip", with your name and a PIN. If you loaded files, pick your own name, choose a PIN and press "Become an admin". Either way you should land on the Organise tab. Keep this link to yourself.
+3. Open `https://NAME.YOUR-ACCOUNT.workers.dev/t/GROUP_CODE` in a private window. You should see the trip and its names, but no Organise tab.
 4. In the Organise tab, copy the invitation or send it by WhatsApp to a private group chat. It contains the group link.
 
-Until you finish step 2, the group link says the trip isn't ready yet.
+Until you finish step 2, the group link says there is no trip yet, or that it isn't ready.
 
 To share the work, open Organise, then Admins, and make a one-time link for someone who has set their PIN. If you change phone, make a link for yourself there first.
 
@@ -186,6 +187,8 @@ npm run deploy
 Coming from a version without named admins? After updating, open your organiser link once more, sign in and press "Become an admin". Nobody is an admin until you do. Everyone's answers stay.
 
 Coming from a version that held a single trip? Your trip becomes the first one, with every answer, PIN and sign-in. Anyone saving at that moment sees an error and can try again. If you changed the dates or places in the code, move them to `shared/demo.ts` before you deploy.
+
+This version also lets admins edit the trip on the site. Checklist ticks and prices carry over by themselves. A trip that was never edited still follows `shared/demo.ts`, so keep your version of that file until you have opened "Edit the trip" and saved once.
 
 ## Back up (not tested)
 

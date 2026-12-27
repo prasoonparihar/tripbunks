@@ -1,13 +1,15 @@
-import { Check, FileText, Loader, Pencil, PlaneLanding, PlaneTakeoff, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { Check, FileText, Loader, Pencil, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_TICKETS_EACH, MAX_TICKET_BYTES, type PersonView } from '../../shared/api';
-import { addDays, flightWindow, stopFor, type TripPlan } from '../../shared/itinerary';
+import { addDays, flightWindow, hasFlights, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { TicketReading } from '../../shared/ticket';
 import type { Leg } from '../../shared/types';
+import { travelWords } from '../../shared/travelWords';
 import { listOf, longDay } from '../../shared/words';
 import { CallError, api } from '../lib/api';
 import { FIELDS, cellsFor, isUndecided, toBody, withTicket, type Cell, type FieldName, type LegCells } from '../lib/flightForm';
 import { useSave } from '../lib/hooks';
+import { travelIcons } from '../lib/look';
 import { FlowFoot, type StepProps } from '../screens/Flow';
 import { Field, Problem, usePlan } from '../ui';
 
@@ -19,8 +21,8 @@ function datesFor(plan: TripPlan): string[] {
 }
 
 const LEGS = [
-  { leg: 'in', title: 'Flight there', time: 'Lands at', airport: 'Airport', Icon: PlaneLanding, missing: 'Add landing time' },
-  { leg: 'out', title: 'Flight home', time: 'Takes off at', airport: 'Airport', Icon: PlaneTakeoff, missing: 'Add take-off time' },
+  { leg: 'in', title: 'inTitle', time: 'inTime', missing: 'addInTime', icon: 'Arrive' },
+  { leg: 'out', title: 'outTitle', time: 'outTime', missing: 'addOutTime', icon: 'Leave' },
 ] as const;
 
 export function Flights({ me, refresh, onSaved, onGroupFlight }: StepProps & { onGroupFlight: () => void }) {
@@ -53,9 +55,18 @@ export function Flights({ me, refresh, onSaved, onGroupFlight }: StepProps & { o
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate>
-      <h1>Drop in your tickets</h1>
-      <p className="lead">A PDF or a screenshot is enough. We'll read the flights for you.</p>
-      <Tickets me={me} refresh={refresh} onRead={applyReading} />
+      {hasFlights(plan) ? (
+        <>
+          <h1>Drop in your tickets</h1>
+          <p className="lead">A PDF or a screenshot is enough. We'll read the flights for you.</p>
+          <Tickets me={me} refresh={refresh} onRead={applyReading} />
+        </>
+      ) : (
+        <>
+          <h1>When are you coming?</h1>
+          <p className="lead">We'll use this to work out which nights you need a bed.</p>
+        </>
+      )}
       <div className="flights">
         {LEGS.map((l) => (
           <FlightCard
@@ -77,7 +88,7 @@ export function Flights({ me, refresh, onSaved, onGroupFlight }: StepProps & { o
 
 const shown = (plan: TripPlan, name: FieldName, value: string) => (name === 'date' ? longDay(value) : name === 'airport' ? (plan.airports[value]?.name ?? value) : value);
 
-function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, faults, onEdit, onChange }: (typeof LEGS)[number] & {
+function FlightCard({ leg, title, time, missing, icon, cells, editing, faults, onEdit, onChange }: (typeof LEGS)[number] & {
   cells: LegCells;
   editing: boolean;
   faults: Record<string, string>;
@@ -85,18 +96,21 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
   onChange: (name: FieldName, cell: Cell) => void;
 }) {
   const plan = usePlan();
+  const say = travelWords(plan);
+  const flying = hasFlights(plan);
+  const Icon = travelIcons(plan)[icon];
   const type = (name: FieldName) => (value: string) => onChange(name, { value, from: 'person' });
   const fault = (name: FieldName) => faults[`${leg}.${name}`];
   const rivals = FIELDS.filter((f) => cells[f].rival !== undefined);
   const source = cells.time.value !== '' && cells.time.from === 'ticket' ? 'From your ticket' : cells.date.from === 'sheet' && cells.date.value !== '' ? "From the group's sheet. Check it's right" : null;
 
   return (
-    <section className="flight" aria-label={title}>
+    <section className="flight" aria-label={say[title]}>
       <div className="flight-top">
         <span className="flight-icon">
           <Icon size={20} />
         </span>
-        <h2>{title}</h2>
+        <h2>{say[title]}</h2>
         <button type="button" className="text-button" onClick={onEdit} aria-expanded={editing}>
           {editing ? 'Done' : <><Pencil size={15} /> Edit</>}
         </button>
@@ -114,22 +128,26 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
               ))}
             </select>
           </Field>
-          <Field label={time} error={fault('time')}>
+          <Field label={say[time]} error={fault('time')}>
             <input type="time" value={cells.time.value} onChange={(e) => type('time')(e.target.value)} />
           </Field>
-          <Field label="Flight number" error={fault('flightNo')}>
-            <input value={cells.flightNo.value} maxLength={8} placeholder="TG917" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => type('flightNo')(e.target.value.toUpperCase())} />
-          </Field>
-          <Field label={airport} error={fault('airport')}>
-            <select value={cells.airport.value} onChange={(e) => type('airport')(e.target.value)}>
-              {(leg === 'out' || plan.arrivesIn === null) && <option value="">Not sure yet</option>}
-              {Object.entries(plan.airports).map(([code, { name }]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {flying && (
+            <>
+              <Field label="Flight number" error={fault('flightNo')}>
+                <input value={cells.flightNo.value} maxLength={8} placeholder="TG917" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => type('flightNo')(e.target.value.toUpperCase())} />
+              </Field>
+              <Field label="Airport" error={fault('airport')}>
+                <select value={cells.airport.value} onChange={(e) => type('airport')(e.target.value)}>
+                  {(leg === 'out' || plan.arrivesIn === null) && <option value="">Not sure yet</option>}
+                  {Object.entries(plan.airports).map(([code, { name }]) => (
+                    <option key={code} value={code}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
         </div>
       ) : (
         <div className="flight-facts">
@@ -137,7 +155,7 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
             <p className="flight-time">{cells.time.value}</p>
           ) : (
             <button type="button" className="flight-missing" onClick={onEdit}>
-              {missing}
+              {say[missing]}
             </button>
           )}
           <p>

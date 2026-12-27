@@ -4,6 +4,7 @@ import { currentFlight, landsBehind, planFor, type NightPlan } from '../../share
 import { cityOn, nightsOf, stopFor } from '../../shared/itinerary';
 import { reasonFor } from '../../shared/reasons';
 import type { ArrivalChoice, Need, Traveller } from '../../shared/types';
+import { travelWords } from '../../shared/travelWords';
 import { count, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
@@ -68,12 +69,12 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
     if (await save(() => api.saveNights({ answers, arrivalChoice }))) onSaved();
   };
 
-  if (!landing || !leaving) return <p className="lead">Add your flights first, then we'll work out your nights.</p>;
+  if (!landing || !leaving) return <p className="lead">First {travelWords(trip).add}, then we'll work out your nights.</p>;
 
   return (
     <>
       <h1>Where are you joining?</h1>
-      <p className="lead">We've filled this in from your flights. Change anything that's wrong.</p>
+      <p className="lead">We've filled this in from {travelWords(trip).from}. Change anything that's wrong.</p>
       <ul className="cities">
         {trip.stops.map((stop) => {
           const nights = plan.nights.filter((n) => nightsOf(stop).includes(n.night));
@@ -117,7 +118,7 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
                 )}
                 {asksLast && (
                   <Ask<Need>
-                    question={`You take off at ${leaving.time} on ${shortDay(leaving.date)}. Keep a bed for ${shortDay(lastBed.night)} evening?`}
+                    question={`You ${travelWords(trip).takeOff} at ${leaving.time} on ${shortDay(leaving.date)}. Keep a bed for ${shortDay(lastBed.night)} evening?`}
                     value={answers[lastBed.night] ?? null}
                     onChange={(need) => answer([lastBed.night], need)}
                     options={[

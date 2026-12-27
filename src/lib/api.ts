@@ -1,5 +1,6 @@
 /** Talks to the Worker. */
 import type { Activity, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { PlanInput } from '../../shared/plan';
 import type { CityId, VoteValue } from '../../shared/types';
 
 const CODE_KEY = 'trip-code';
@@ -49,6 +50,8 @@ const ok = (method: string, path: string, body?: unknown): Promise<void> => call
 
 export const api = {
   trip: () => call<TripState>('GET', '/api/trip'),
+  /** Makes the first trip on an empty site, with whoever makes it as its admin. */
+  setUp: (plan: PlanInput, name: string, pin: string) => ok('POST', '/api/set-up', { plan, name, pin }),
   claim: (who: { personId: string; code?: string; replacePin?: boolean } | { name: string }, pin: string) => ok('POST', '/api/claim', { ...who, pin }),
   /** For whoever opened the owner's link. */
   becomeAdmin: () => ok('POST', '/api/become-admin'),
@@ -65,6 +68,8 @@ export const api = {
       ok('PUT', `/api/organise/stops/${city}`, change),
     booking: (city: CityId, booking: Booking) => ok('PUT', `/api/organise/booking/${city}`, booking),
     going: (personId: string, city: CityId, going: boolean) => ok('PUT', '/api/organise/going', { personId, city, going }),
+    plan: (version: number, plan: PlanInput) => call<{ again: string[] }>('PUT', '/api/organise/plan', { version, plan }),
+    addName: (name: string) => ok('POST', '/api/organise/people', { name }),
     approve: (personId: string) => ok('POST', '/api/organise/approve', { personId }),
     resetPin: (personId: string) => call<{ code: string }>('POST', '/api/organise/pin-reset', { personId }),
     remove: (personId: string) => ok('DELETE', `/api/organise/people/${personId}`),

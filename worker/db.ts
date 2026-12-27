@@ -39,10 +39,6 @@ interface PrefsRow {
   member_id: string;
   sharing: Sharing;
   note: string;
-  passport: number;
-  visa: number;
-  phuket_flight: number;
-  arrival_card: number;
 }
 interface TicketRow extends TicketInfo {
   member_id: string;
@@ -79,7 +75,7 @@ interface StopRow {
 }
 
 const bookingFrom = (s: StopRow): Booking => ({
-  paidPaise: s.paid_minor,
+  paid: s.paid_minor,
   joinUrl: s.join_url,
   address: s.address,
   checkIn: s.check_in,
@@ -146,6 +142,7 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
       'SELECT * FROM stay_rates WHERE stay_id IN (SELECT id FROM stays WHERE trip_id = ?)',
       'SELECT * FROM stops WHERE trip_id = ?',
       'SELECT member_id AS personId, stay_id AS stayId, value FROM votes WHERE trip_id = ?',
+      `SELECT member_id, item FROM ticks WHERE ${ours}`,
     ].map((sql) => db.prepare(sql).bind(tripId)),
   );
   const rows = <T>(i: number) => results[i]!.results as unknown as T[];
@@ -153,6 +150,7 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
   const nights = rows<NightRow>(2);
   const prefs = rows<PrefsRow>(3);
   const tickets = rows<TicketRow>(4);
+  const ticks = rows<{ member_id: string; item: string }>(9);
   const rates = rows<{ stay_id: string; night: string; amount_minor: number }>(6);
 
   const people = rows<PersonRow>(0).map((row): PersonView => {
@@ -166,7 +164,7 @@ export async function loadTrip(db: D1Database, { id: tripId, plan }: Trip, me: s
       if (person.confirmed.out) person.confirmed.out = { ...person.confirmed.out, flightNo: null };
     }
     const ownPrefs: Prefs | null = p
-      ? { sharing: p.sharing, note: p.note, passport: p.passport === 1, visa: p.visa === 1, phuketFlight: p.phuket_flight === 1, arrivalCard: p.arrival_card === 1 }
+      ? { sharing: p.sharing, note: p.note, done: plan.checklist.map((item) => item.id).filter((id) => ticks.some((t) => t.member_id === row.id && t.item === id)) }
       : null;
     return {
       ...person,

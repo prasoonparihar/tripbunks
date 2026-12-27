@@ -4,7 +4,7 @@ import { Phone, admin, reset, signedIn } from './helpers';
 beforeEach(reset);
 
 const LINK = 'https://www.airbnb.com/l/made-up?s=67';
-const DETAILS = { paidPaise: 10_543_210, joinUrl: LINK, address: '12 Made Up Road, Patong', checkIn: '15:00', checkOut: '11:00', note: 'Shoes off inside' };
+const DETAILS = { paid: 10_543_210, joinUrl: LINK, address: '12 Made Up Road, Patong', checkIn: '15:00', checkOut: '11:00', note: 'Shoes off inside' };
 const save = (phone: Phone, body: unknown, city = 'phuket') => phone.call('PUT', `/api/organise/booking/${city}`, body);
 const phuket = async (phone: Phone) => (await phone.trip()).stops.find((s) => s.city === 'phuket')!;
 
@@ -27,8 +27,8 @@ describe('booking details', () => {
     ['joinUrl', 'http://airbnb.com/x'],
     ['address', 'javascript:alert(1)'],
     ['address', 'data:text/html,<script>'],
-    ['paidPaise', -5],
-    ['paidPaise', 10.5],
+    ['paid', -5],
+    ['paid', 10.5],
     ['checkIn', '3pm'],
     ['checkOut', '25:00'],
   ])('refuses %s set to %j', async (field, value) => {
@@ -43,7 +43,7 @@ describe('booking details', () => {
     await save(boss, { ...DETAILS, address: 'https://maps.app.goo.gl/abc' });
     expect((await phuket(boss)).booking!.address).toBe('https://maps.app.goo.gl/abc');
     await save(boss, { address: '  ' });
-    expect((await phuket(boss)).booking).toEqual({ paidPaise: null, joinUrl: null, address: null, checkIn: null, checkOut: null, note: null });
+    expect((await phuket(boss)).booking).toEqual({ paid: null, joinUrl: null, address: null, checkIn: null, checkOut: null, note: null });
   });
 });
 

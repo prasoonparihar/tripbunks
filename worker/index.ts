@@ -4,7 +4,9 @@
  */
 import { currentFlight, planFor } from '../shared/beds';
 import { nightsOf, nightsOfTrip, stopFor, type TripPlan } from '../shared/itinerary';
+import type { PlanInput } from '../shared/plan';
 import { checkFlight, isDate, isTime, tidyFlightNo, tidyName } from '../shared/trip';
+import { MOST_MONEY } from '../shared/money';
 import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
 import type { ArrivalChoice, CityId, Flight, Leg, Need, Traveller, VoteValue } from '../shared/types';
@@ -17,7 +19,7 @@ import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
 import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
-import { openTrip, type Trip } from './trips';
+import { changePlan, makeFirstTrip, openTrip, type Trip } from './trips';
 
 const MAX_PIN_TRIES = 5;
 const MINUTE = 60 * 1000;
@@ -77,35 +79,62 @@ async function newProfile(env: Env, trip: Trip, memberId: string, pin: string, w
   return taken!.meta.changes === 1;
 }
 
+async function enterTrip(request: Request, env: Env, trip: Trip, visitor: Visitor, me: string): Promise<Member> {
+  const { phone, cookies } = await signIn(request, env, trip.id, visitor.phone, me);
+  visitor.cookies.push(...cookies);
+  return { ...visitor, me, phone };
+}
+
+function readPin(pin: unknown): string {
+  if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw new Problem(400, 'Choose a 4-digit PIN.', { pin: 'Use 4 digits.' });
+  return pin;
+}
+
+function readName(text: unknown): string {
+  const name = typeof text === 'string' ? tidyName(text) : null;
+  if (!name) throw new Problem(400, 'Use letters, up to 24 characters.', { name: 'Use letters, up to 24 characters.' });
+  return name;
+}
+
+/** Adds someone to the list. With a PIN, the name is theirs already. Without, it waits for whoever picks it. */
+async function addMember(env: Env, trip: Trip, name: string, pin: string | null, approved: boolean, mostWaiting: number): Promise<string> {
+  const [id, profile] = [crypto.randomUUID(), pin === null ? null : crypto.randomUUID()];
+  const results = await env.DB.batch([
+    ...(profile ? [env.DB.prepare('INSERT INTO profiles (id, name, pin_mac, created_at) VALUES (?, ?, ?, ?)').bind(profile, name, await pinMac(env, profile, pin!), Date.now())] : []),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO members (id, trip_id, profile_id, name, position, approved)
+       SELECT ?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), 0) + 1 FROM members WHERE trip_id = ?2), ?7
+       WHERE (SELECT COUNT(*) FROM members WHERE trip_id = ?2) < ?5 AND (SELECT COUNT(*) FROM members WHERE trip_id = ?2 AND approved = 0) < ?6`,
+    ).bind(id, trip.id, profile, name, MAX_PEOPLE, mostWaiting, approved ? 1 : 0),
+    tidyProfiles(env),
+  ]);
+  if (results[profile ? 1 : 0]!.meta.changes === 1) return id;
+  const taken = await env.DB.prepare('SELECT name FROM members WHERE name = ? AND trip_id = ?').bind(name, trip.id).first<{ name: string }>();
+  if (taken) throw new Problem(409, `${taken.name} is already on the list. Pick that name instead.`);
+  throw new Problem(409, approved ? `A trip can have up to ${MAX_PEOPLE} people.` : 'No more names can be added right now. Ask an admin.');
+}
+
+/** The owner's first visit to an empty site: makes the trip, their place on it, and them its admin. */
+async function setUp(request: Request, env: Env): Promise<Response> {
+  const body = await readJson<{ plan: Partial<PlanInput>; name: string; pin: string }>(request);
+  const [name, pin] = [readName(body.name), readPin(body.pin)];
+  const trip = await makeFirstTrip(env, body.plan ?? null);
+  const visitor = await whoIsThis(request, env, trip.id);
+  const who = await enterTrip(request, env, trip, visitor, await addMember(env, trip, name, pin, true, MAX_PEOPLE));
+  const reply = await becomeAdmin(request, env, trip, who);
+  for (const line of visitor.cookies) reply.headers.append('Set-Cookie', line);
+  return reply;
+}
+
 async function claim(request: Request, env: Env, trip: Trip, visitor: Visitor, owner: boolean): Promise<Response> {
   const body = await readJson<{ personId: string; name: string; pin: string; code: string; replacePin: boolean }>(request);
-  const pin = body.pin;
-  if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw new Problem(400, 'Choose a 4-digit PIN.', { pin: 'Use 4 digits.' });
+  const pin = readPin(body.pin);
   const enter = async (me: string) => {
-    visitor.cookies.push(...(await signIn(request, env, trip.id, visitor.phone, me)));
+    await enterTrip(request, env, trip, visitor, me);
     return json({ me });
   };
 
-  if (typeof body.name === 'string') {
-    const name = tidyName(body.name);
-    if (!name) throw new Problem(400, 'Use letters, up to 24 characters.', { name: 'Use letters, up to 24 characters.' });
-    const [id, profile] = [crypto.randomUUID(), crypto.randomUUID()];
-    const [, added] = await env.DB.batch([
-      env.DB.prepare('INSERT INTO profiles (id, name, pin_mac, created_at) VALUES (?, ?, ?, ?)').bind(profile, name, await pinMac(env, profile, pin), Date.now()),
-      env.DB.prepare(
-        `INSERT OR IGNORE INTO members (id, trip_id, profile_id, name, position, approved)
-         SELECT ?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), 0) + 1 FROM members WHERE trip_id = ?2), 0
-         WHERE (SELECT COUNT(*) FROM members WHERE trip_id = ?2) < ?5 AND (SELECT COUNT(*) FROM members WHERE trip_id = ?2 AND approved = 0) < ?6`,
-      ).bind(id, trip.id, profile, name, MAX_PEOPLE, owner ? MAX_PEOPLE : MAX_WAITING),
-      tidyProfiles(env),
-    ]);
-    if (added!.meta.changes !== 1) {
-      const taken = await env.DB.prepare('SELECT name FROM members WHERE name = ? AND trip_id = ?').bind(name, trip.id).first<{ name: string }>();
-      if (taken) throw new Problem(409, `${taken.name} is already on the list. Pick that name instead.`);
-      throw new Problem(409, 'No more names can be added right now. Ask an admin.');
-    }
-    return enter(id);
-  }
+  if (typeof body.name === 'string') return enter(await addMember(env, trip, readName(body.name), pin, false, owner ? MAX_PEOPLE : MAX_WAITING));
 
   const id = typeof body.personId === 'string' ? body.personId : refuse();
   if (body.replacePin === true) {
@@ -236,7 +265,7 @@ async function saveNights(request: Request, env: Env, trip: Trip, me: string): P
   if (choice !== null && !oneOf(CHOICES, choice)) refuse();
 
   const before = (await loadTraveller(env.DB, trip, me))!;
-  if (!currentFlight(before, 'in') || !currentFlight(before, 'out')) throw new Problem(400, 'Add your flights first.');
+  if (!currentFlight(before, 'in') || !currentFlight(before, 'out')) throw new Problem(400, 'Say when you arrive and leave first.');
   const after: Traveller = {
     ...before,
     arrivalChoice: choice,
@@ -260,14 +289,17 @@ async function saveNights(request: Request, env: Env, trip: Trip, me: string): P
   return json({ ok: true });
 }
 
-async function savePrefs(request: Request, env: Env, me: string): Promise<Response> {
+async function savePrefs(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const body = await readJson<Prefs>(request);
   if (!oneOf(SHARING, body.sharing)) throw new Problem(400, 'Choose how you want to share.', { sharing: 'Choose one.' });
   const note = typeof body.note === 'string' ? body.note.normalize('NFC').trim() : '';
   if (note.length > MAX_NOTE) throw new Problem(400, `Keep the note under ${MAX_NOTE} characters.`, { note: 'Too long.' });
-  await env.DB.prepare('INSERT OR REPLACE INTO prefs (member_id, sharing, note, passport, visa, phuket_flight, arrival_card) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(me, body.sharing!, note, ...[body.passport, body.visa, body.phuketFlight, body.arrivalCard].map((ticked) => (ticked === true ? 1 : 0)))
-    .run();
+  const done = Array.isArray(body.done) ? trip.plan.checklist.map((item) => item.id).filter((id) => body.done!.includes(id)) : [];
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO prefs (member_id, sharing, note) VALUES (?, ?, ?)').bind(me, body.sharing!, note),
+    env.DB.prepare('DELETE FROM ticks WHERE member_id = ?').bind(me),
+    ...done.map((id) => env.DB.prepare('INSERT INTO ticks (member_id, item) VALUES (?, ?)').bind(me, id)),
+  ]);
   return json({ ok: true });
 }
 
@@ -337,7 +369,7 @@ async function saveBooking(request: Request, env: Env, trip: Trip, me: string, c
   const body = await readJson<Booking>(request);
   const text = (value: unknown, longest: number) => (typeof value === 'string' && value.trim() !== '' ? value.normalize('NFC').trim().slice(0, longest) : null);
   const booking: Booking = {
-    paidPaise: body.paidPaise ?? null,
+    paid: body.paid ?? null,
     joinUrl: text(body.joinUrl, 600),
     address: text(body.address, 600),
     checkIn: text(body.checkIn, 5),
@@ -345,7 +377,7 @@ async function saveBooking(request: Request, env: Env, trip: Trip, me: string, c
     note: text(body.note, 600),
   };
   const fields: Record<string, string> = {};
-  if (booking.paidPaise !== null && !(Number.isSafeInteger(booking.paidPaise) && booking.paidPaise > 0 && booking.paidPaise <= 1_000_000_000)) fields.paidPaise = 'Type the total you paid in rupees.';
+  if (booking.paid !== null && !(Number.isSafeInteger(booking.paid) && booking.paid > 0 && booking.paid <= MOST_MONEY)) fields.paid = 'Type the total you paid.';
   if (booking.joinUrl !== null && !isWebLink(booking.joinUrl)) fields.joinUrl = 'Paste a link that starts with https://';
   // An address is plain text, but if it looks like a link it has to be a safe one.
   if (booking.address !== null && /^[a-z][a-z0-9+.-]*:/i.test(booking.address) && !isWebLink(booking.address)) fields.address = 'Paste an address, or a link that starts with https://';
@@ -353,7 +385,7 @@ async function saveBooking(request: Request, env: Env, trip: Trip, me: string, c
   if (booking.checkOut !== null && !isTime(booking.checkOut)) fields.checkOut = 'Use a time such as 11:00.';
   if (Object.keys(fields).length > 0) throw new Problem(400, 'Check the highlighted details.', fields);
   await env.DB.prepare('UPDATE stops SET paid_minor = ?, join_url = ?, address = ?, check_in = ?, check_out = ?, house_note = ? WHERE trip_id = ? AND city = ?')
-    .bind(booking.paidPaise, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, trip.id, city)
+    .bind(booking.paid, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, trip.id, city)
     .run();
   await log(env, trip, me, `changed the booking details for ${stopFor(trip.plan, city).name}`);
   return json({ ok: true });
@@ -412,10 +444,26 @@ async function approve(request: Request, env: Env, trip: Trip, me: string): Prom
   return json({ ok: true });
 }
 
+/** Puts a friend's name on the list, for them to pick. */
+async function addName(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
+  const { name: text } = await readJson<{ name: string }>(request);
+  const name = readName(text);
+  await addMember(env, trip, name, null, true, MAX_PEOPLE + 1);
+  await log(env, trip, me, `added ${name} to the list`);
+  return json({ ok: true });
+}
+
+async function savePlan(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
+  const body = await readJson<{ version: number; plan: Partial<PlanInput> }>(request);
+  const done = await changePlan(env, trip, { version: body.version ?? 0, plan: body.plan ?? {} });
+  await log(env, trip, me, 'changed the trip');
+  return json(done);
+}
+
 async function removePerson(env: Env, trip: Trip, me: string, id: string): Promise<Response> {
   const row = await env.DB.prepare('SELECT name, sheet_land_date FROM members WHERE id = ? AND trip_id = ?').bind(id, trip.id).first<{ name: string; sheet_land_date: string | null }>();
   if (!row) throw new Problem(404, 'That person is not on the list any more.');
-  if (row.sheet_land_date) throw new Problem(409, 'They are on the original sheet. Take them off each city instead.');
+  if (row.sheet_land_date) throw new Problem(409, 'They were on the trip from the start. Take them off each city instead.');
   // Otherwise removing a person could leave the trip with no admin.
   const isAdminToo = new Problem(409, `${row.name} is an admin. Remove them as an admin first.`);
   if (await isListed(env, id)) throw isAdminToo;
@@ -433,8 +481,8 @@ async function removePerson(env: Env, trip: Trip, me: string, id: string): Promi
 
 async function saveQuote(request: Request, env: Env, trip: Trip, me: string, stayId: string): Promise<Response> {
   const { quote } = await readJson<{ quote: number | null }>(request);
-  if (quote !== null && !(Number.isSafeInteger(quote) && quote! > 0 && quote! <= 100_000_000)) {
-    throw new Problem(400, 'Type the total price in baht, such as 27,315.', { quote: 'Type an amount in baht.' });
+  if (quote !== null && !(Number.isSafeInteger(quote) && quote! > 0 && quote! <= MOST_MONEY)) {
+    throw new Problem(400, 'Type the total price as an amount.', { quote: 'Type an amount.' });
   }
   const done = await env.DB.prepare('UPDATE stays SET quote_minor = ? WHERE id = ? AND trip_id = ? RETURNING name').bind(quote, stayId, trip.id).first<{ name: string }>();
   if (!done) throw new Problem(404, 'That stay is not on the list any more.');
@@ -454,8 +502,8 @@ async function saveDates(request: Request, env: Env, trip: Trip, me: string): Pr
 // ---------- Routing ----------
 
 async function readTrip(env: Env, ctx: ExecutionContext, trip: Trip, { me, admin }: Visitor, owner: boolean): Promise<Response> {
-  const [rows, rate] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx)]);
-  const state: TripState = { ...rows, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, rate, me, admin, owner };
+  const [rows, rate] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx, trip.plan)]);
+  const state: TripState = { ...rows, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, version: trip.version, rate, me, admin, owner };
   return json(state);
 }
 
@@ -468,6 +516,11 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
   }
   // A header, not a cookie, so another website can never make these calls for someone.
   const trip = await openTrip(env, request.headers.get('X-Trip-Code') ?? '');
+  if (!trip) {
+    if (!(await isOwner(request, env))) throw new Problem(503, "This site is running, but it has no trip in it yet. Whoever runs it can make one with the owner's link.");
+    if (path[0] === 'set-up' && request.method === 'POST') return setUp(request, env);
+    throw new Problem(503, 'This site has no trip in it yet.', { setUp: 'You can make it.' });
+  }
   const visitor = await whoIsThis(request, env, trip.id);
   let reply: Response;
   try {
@@ -508,6 +561,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (id === 'going' && method === 'PUT') return saveGoing(request, env, trip, me);
     if (id === 'pin-reset' && method === 'POST') return resetPin(request, env, trip, me);
     if (id === 'approve' && method === 'POST') return approve(request, env, trip, me);
+    if (id === 'plan' && method === 'PUT') return savePlan(request, env, trip, me);
+    if (id === 'people' && !extra && method === 'POST') return addName(request, env, trip, me);
     if (id === 'people' && extra && method === 'DELETE') return removePerson(env, trip, me, extra);
     if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, trip, me, extra);
     if (id === 'dates' && method === 'PUT') return saveDates(request, env, trip, me);
@@ -524,7 +579,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (area === 'me' && method === 'PUT') {
       if (id === 'flights') return saveFlights(request, env, trip, me);
       if (id === 'nights') return saveNights(request, env, trip, me);
-      if (id === 'prefs') return savePrefs(request, env, me);
+      if (id === 'prefs') return savePrefs(request, env, trip, me);
       if (id === 'vote') return saveVote(request, env, trip, me);
     }
     if (area === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, trip.plan, me), 201);

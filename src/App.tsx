@@ -9,6 +9,7 @@ import { ANY_PICTURE } from './lib/look';
 import { BecomeAdmin } from './screens/BecomeAdmin';
 import { Cover } from './screens/Cover';
 import { Done } from './screens/Done';
+import { EditTrip, MakeTrip } from './screens/EditTrip';
 import { Flow, STEPS, type Step } from './screens/Flow';
 import { Organise } from './screens/Organise';
 import { Stays } from './screens/Stays';
@@ -42,7 +43,7 @@ function blend(change: () => void): void {
   blending.finished.catch(cutShort);
 }
 
-type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | { kind: 'done' };
+type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | { kind: 'done' } | { kind: 'edit' };
 
 export function App() {
   const { trip, problem, refresh } = useTrip();
@@ -77,6 +78,11 @@ export function App() {
     setViewNow(undone && location.hash === '' ? { kind: 'flow', step: undone, single: false } : { kind: 'tabs' });
   }
 
+  // Once the form is open it stays open, even if the connection drops for a moment.
+  const [making, setMaking] = useState(false);
+  if (!making && !trip && problem?.fields.setUp) setMaking(true);
+
+  if (!trip && making) return <MakeTrip refresh={refresh} />;
   if (!trip) {
     const needsLink = problem?.status === 401;
     return (
@@ -133,6 +139,7 @@ export function App() {
       </FacesOf>
     );
   }
+  if (view?.kind === 'edit' && trip.admin) return <EditTrip trip={trip} refresh={refresh} onClose={() => setView({ kind: 'tabs' })} />;
   if (view?.kind === 'done') {
     return (
       <FacesOf plan={trip.plan} people={trip.people}>
@@ -167,7 +174,7 @@ export function App() {
         {open === 'trip' && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} />}
         {open === 'whos-where' && <WhosWhere trip={trip} />}
         {open === 'stays' && <Stays key={location.hash} trip={trip} me={me} refresh={refresh} />}
-        {open === 'organise' && <Organise trip={trip} refresh={refresh} />}
+        {open === 'organise' && <Organise trip={trip} refresh={refresh} onEdit={() => setView({ kind: 'edit' })} />}
       </main>
     </FacesOf>
   );

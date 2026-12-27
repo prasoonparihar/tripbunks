@@ -63,9 +63,9 @@ export interface Stay {
   doubleBeds: number;
   singleBeds: number;
   bedNote: string;
-  /** Listed price for each night of our stay, in satang. Null means "to check". */
+  /** Listed price for each night of our stay, in the smallest coin. Null means "to check". */
   rates: (number | null)[];
-  /** A real quote for the whole stay, typed in by an admin, in satang. */
+  /** A real quote for the whole stay, typed in by an admin. */
   quote: number | null;
   minNights: number;
   checkedOn: string;

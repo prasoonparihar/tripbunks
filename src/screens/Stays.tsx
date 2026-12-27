@@ -6,6 +6,7 @@ import { bedsFor, headcounts, planFor } from '../../shared/beds';
 import { nightsOf, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { CityId, Stay, VoteValue } from '../../shared/types';
 import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../shared/trip';
+import { formatMoney } from '../../shared/money';
 import { count, longDay, overNights, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
@@ -28,12 +29,13 @@ export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; 
   const state = trip.stops.find((s) => s.city === city)!;
   const beds = bedsFor(plan, city, headcounts(plan, trip.people, startCounts(trip.stops)));
   const votes = countVotes(plan, city, trip.stays, trip.votes, trip.people);
+  const checkedOn = trip.stays.find((s) => s.city === city)?.checkedOn;
   const booked = isBooked(city) ? trip.stays.find((s) => s.id === state.chosenStayId) : undefined;
 
   return (
     <div className="page">
       <h1>Where we stay</h1>
-      <div className="switch" role="group" aria-label="Choose a city">
+      <div className="switch" role="group" aria-label="Choose a place">
         {plan.stops.map((s) => (
           <button key={s.city} type="button" data-place={tone(plan, s.city)} aria-pressed={s.city === city} onClick={() => setCity(s.city)}>
             {s.name}
@@ -65,7 +67,8 @@ export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; 
             </li>
           ))}
       </ul>
-      <p className="hint">Prices are what each site listed on {longDay(trip.stays[0]?.checkedOn ?? trip.rate.date)}, not quotes. ₹ uses the rate from {longDay(trip.rate.date)}.</p>
+      {!checkedOn && <p className="note">No stays to vote on here yet.</p>}
+      {checkedOn && <p className="hint">Prices are what each site listed on {longDay(checkedOn)}, not quotes.{trip.rate && ` Amounts in ${trip.rate.to} use the rate from ${longDay(trip.rate.date)}.`}</p>}
         </>
       )}
     </div>
@@ -122,7 +125,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
 
         {cost ? (
           <p className="price">
-            <Money satang={cost.eachPerNight} rate={trip.rate} />
+            <Money amount={cost.eachPerNight} rate={trip.rate} />
             <span>each a night{cost.isQuote ? '' : ', as listed'}</span>
           </p>
         ) : (
@@ -149,7 +152,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
         </ul>
         <p className="stay-good">{stay.goodToKnow[0]}</p>
         {warnings.includes('too-small') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Too small for {most} people</p>}
-        {warnings.includes('over-budget') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Over ฿1,500 each a night</p>}
+        {warnings.includes('over-budget') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Over {formatMoney(trip.plan.budgetEachPerNight!, trip.plan.priceCurrency)} each a night</p>}
         {warnings.includes('minimum-stay') && <p className="caution"><TriangleAlert size={16} aria-hidden="true" /> Wants at least {stay.minNights} nights</p>}
 
         {open && (
@@ -159,12 +162,12 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
                 {beds.length > 1 && (
                   <div>
                     <dt>Each, for {count(beds.length, 'night')}</dt>
-                    <dd><Money satang={cost.each} rate={trip.rate} /></dd>
+                    <dd><Money amount={cost.each} rate={trip.rate} /></dd>
                   </div>
                 )}
                 <div>
                   <dt>Whole place{cost.isQuote ? ', quoted' : ''}</dt>
-                  <dd><Money satang={cost.total} rate={trip.rate} /></dd>
+                  <dd><Money amount={cost.total} rate={trip.rate} /></dd>
                 </div>
               </dl>
             )}

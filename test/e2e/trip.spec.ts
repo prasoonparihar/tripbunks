@@ -1,29 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { CODES } from './codes';
+import { GROUP, OWNER, noFaults, phone, signIn } from './helpers';
 import { SAMPLES } from './samples';
-
-const GROUP = `/t/${CODES.GROUP_CODE}`;
-const OWNER = `/o/${CODES.ORGANISER_CODE}`;
-
-/** A separate phone, with its own cookies. */
-async function phone(browser: Browser, path = GROUP): Promise<Page> {
-  const { baseURL, ...device } = test.info().project.use;
-  const page = await (await browser.newContext({ ...device, baseURL: baseURL! })).newPage();
-  page.setDefaultTimeout(8000);
-  page.on('pageerror', (error) => {
-    throw error;
-  });
-  await page.goto(path);
-  return page;
-}
-
-async function signIn(page: Page, name: string, pin = '4821'): Promise<void> {
-  await page.getByRole('button', { name, exact: true }).click();
-  await page.getByLabel(/4-digit PIN/).fill(pin);
-  const go = page.getByRole('button', { name: "Let's go" });
-  if (await go.isVisible()) await go.click();
-}
 
 /** Rohan runs the trip in these tests. */
 async function boss(browser: Browser): Promise<Page> {
@@ -51,13 +29,6 @@ const next = (page: Page) => page.getByRole('button', { name: 'Looks right' }).c
 async function finish(page: Page, room = 'Happy to share'): Promise<void> {
   await page.getByRole('radio', { name: new RegExp(room) }).check();
   await page.getByRole('button', { name: 'Finish' }).click();
-}
-
-async function noFaults(page: Page, where: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  expect(wide, `${where} is too wide`).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map((v) => `${where}: ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target).join(' and ')}`)).toEqual([]);
 }
 
 test(SET_UP, async ({ browser }) => {
@@ -209,7 +180,7 @@ test('voting, coming back with a PIN, and changing your mind', async ({ browser 
   await expect(second.getByRole('alert')).toHaveText('That PIN is not right. 4 tries left.');
   await second.getByLabel(/4-digit PIN/).fill('1357');
   await expect(second.getByRole('heading', { name: 'Thailand', level: 1 })).toBeVisible();
-  await second.getByRole('button', { name: 'Cities' }).click();
+  await second.getByRole('button', { name: 'Places' }).click();
   await second.getByRole('listitem').filter({ hasText: 'Pattaya' }).getByRole('radio', { name: 'Not me' }).first().check();
   await next(second);
   await second.getByRole('link', { name: "Who's where" }).click();
@@ -254,12 +225,56 @@ test('an admin books a stay and is warned when numbers change', async ({ browser
   await noFaults(friend, 'booked stay');
 
   // Two people drop out of Phuket.
-  for (const name of ['Vikram', 'Avi']) {
+  for (const [name, left] of [['Vikram', 7], ['Avi', 6]] as const) {
     await admin.locator('summary').filter({ hasText: name }).click();
     await admin.getByRole('group', { name: `${name} in Phuket` }).getByRole('radio', { name: 'Not coming' }).check();
+    // Saving moves the page, so wait for it before tapping again.
+    await expect(phuket.getByText(`You booked for 8, but at most ${left} need a bed now.`)).toBeVisible();
   }
-  await expect(phuket.getByText('You booked for 8, but at most 6 need a bed now.')).toBeVisible();
   await expect(admin.getByText(/still waiting for/)).toContainText('http://localhost');
+});
+
+test('an admin edits the trip and sees what it changes for others', async ({ browser }) => {
+  const admin = await boss(browser);
+  await admin.emulateMedia({ reducedMotion: 'reduce' });
+  await admin.getByRole('button', { name: 'Edit the trip' }).click();
+  await expect(admin.getByLabel(/^Name/)).toHaveValue('Thailand');
+  await noFaults(admin, 'edit the trip');
+
+  // The group journey goes with the place it leads to.
+  const together = admin.getByRole('checkbox', { name: /We take the same flight/ });
+  await expect(together).toBeChecked();
+  await admin.getByRole('button', { name: 'Remove Pattaya' }).click();
+  await expect(together).toBeChecked();
+  await admin.getByRole('button', { name: 'Remove Bangkok' }).click();
+  await expect(together).toHaveCount(0);
+  await expect(admin.getByText("The journey you make together comes off the trip.")).toBeVisible();
+  await expect(admin.getByText('Saving deletes Pattaya, with its stays and votes.')).toBeVisible();
+  await noFaults(admin, 'edit warnings');
+
+  // Closing keeps everything as it was.
+  await admin.getByRole('button', { name: 'Close without saving' }).click();
+  await admin.getByRole('button', { name: 'Edit the trip' }).click();
+  await expect(together).toBeChecked();
+  await admin.getByLabel(/^Name/).fill('');
+  await admin.getByRole('button', { name: 'Save the trip' }).click();
+  await expect(admin.getByText('Give the trip a name, up to 40 characters.')).toBeVisible();
+  await expect(admin.getByLabel(/^Name/)).toBeFocused();
+  await noFaults(admin, 'edit mistakes');
+  await admin.getByLabel(/^Name/).fill('Thailand');
+  await admin.getByRole('button', { name: 'Add something to do' }).click();
+  await admin.getByRole('textbox', { name: /^Thing 5/ }).fill('Buy travel insurance');
+  await admin.getByRole('button', { name: 'Save the trip' }).click();
+  await expect(admin.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+
+  const people = admin.getByRole('region', { name: 'People' });
+  await people.getByLabel(/Add a name/).fill('Meera');
+  await people.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(people.locator('summary').filter({ hasText: 'Meera' })).toContainText('Not started');
+  await people.locator('summary').filter({ hasText: 'Meera' }).click();
+  await people.getByRole('button', { name: 'Remove Meera' }).click();
+  await people.getByRole('button', { name: 'Remove Meera' }).click();
+  await expect(people.locator('summary').filter({ hasText: 'Meera' })).toHaveCount(0);
 });
 
 test('someone new waits for approval, and an admin can remove them', async ({ browser }) => {

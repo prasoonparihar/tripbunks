@@ -18,7 +18,7 @@ Group trip planner is a private website for one group trip: friends confirm thei
 
 ## Common questions
 
-**Is it ready to use?** For the sample trip, the features below work today. For any other trip, someone has to edit the code first. The cities, dates and several rules are fixed to Bangkok, Pattaya and Phuket, 13 to 19 October 2027. People, stays and prices come from one file, `seed/trip.json`. See [Limits](#limits). Setup is done by typing commands, so at least one person should be comfortable with that.
+**Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. Two gaps remain: stays to vote on still come from a file, and putting the site online means typing some commands. See [Limits](#limits).
 
 **Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. Admins see everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
 
@@ -39,7 +39,7 @@ Group trip planner is a private website for one group trip: friends confirm thei
 - See who lands, leaves and sleeps where, day by day.
 - Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me".
 - Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
-- Tick off a short checklist: passport, visa, the flight to Phuket and the Thai arrival card.
+- Tick off the trip's checklist, such as passport, visa or insurance.
 
 **For admins**
 
@@ -48,7 +48,9 @@ Group trip planner is a private website for one group trip: friends confirm thei
 - See who has not finished, with a message ready to copy or send on WhatsApp.
 - See beds needed per night: confirmed, not sure and no reply yet.
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
-- See what each person owes. Amounts are shown in baht and rupees.
+- See what each person owes, in the currency stays are priced in and the one you settle up in.
+- Make and edit the trip: name, dates, places, currencies, budget, a journey you make together and the checklist. The form says who will be asked to check their nights again.
+- Add friends' names for them to pick.
 - Open everyone's tickets, approve or remove people who added themselves, take someone off a city, reset a PIN and change the deadlines.
 
 The site does not book anything, take payments or send messages.
@@ -62,7 +64,7 @@ flowchart LR
   phone["Phone or laptop<br/>React site, reads tickets"] -->|"page and API"| worker["Cloudflare Worker<br/>worker/"]
   worker -->|"answers"| d1[("D1 database")]
   worker -->|"ticket files"| kv[("KV store")]
-  worker -->|"baht to rupee rate"| fx["frankfurter.dev"]
+  worker -->|"exchange rate"| fx["frankfurter.dev"]
 ```
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the full picture: access, tickets, tables, API routes and where to change what.
@@ -113,11 +115,11 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 
 ## Limits
 
-- **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for creating one yet.
-- **Places and dates are set in code.** Most are in one file, `shared/demo.ts`. The rest are [listed here](docs/ARCHITECTURE.md#where-to-change-what).
-- **Thailand-specific rules.** These are the checklist, transfer times, places nearby and emergency numbers.
-- **Baht and rupees only.** The visa hint is written for Indian passports, and the budget is in baht.
-- **People and stays come from a file.** Stays can only be added or edited in `seed/trip.json`, not on the site.
+- **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for making a second one yet.
+- **Stays come from a file.** They can only be added in `seed/trip.json`, before the site has a trip. A trip made on the site has no stays to vote on yet.
+- **Three photos to choose from.** A beach, a bay and a city.
+- **Transfer times, places nearby and emergency numbers** are only there for the demo's places.
+- **Up to 8 places and 30 nights,** and 34 currencies.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
 - **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.
 - **One kind of admin.** All admins have the same powers. Anyone with the owner's link can become one.
