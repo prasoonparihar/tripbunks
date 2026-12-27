@@ -107,6 +107,7 @@ What each kind of access can read:
 | Names, flight dates, times and airports, nights, stays, votes, deadlines | Yes | Yes | Yes |
 | Which stay is chosen, who books it, how many it is booked for | Yes | Yes | Yes |
 | Address, invitation link, check-in times, total paid, house note | No | Yes | Yes |
+| Updates, the WhatsApp group's link, comments, expenses and payments | No | Yes | Yes |
 | Who the admins are | Yes | Yes | Yes |
 | What admins changed | No | No | Yes |
 | Flight numbers, sleeping wish, note, checklist, ticket files | No | Own only | Everyone's |
@@ -192,6 +193,14 @@ erDiagram
   stops ||--o{ stays : "offers"
   stays ||--o{ stay_rates : "lists"
   stays ||--o{ votes : "receives"
+  trips ||--o{ updates : "has"
+  stays ||--o{ comments : "gets"
+  members |o--o{ comments : "writes"
+  trips ||--o{ expenses : "has"
+  expenses ||--o{ expense_shares : "is split into"
+  members ||--o{ expense_shares : "owes"
+  trips ||--o{ payments : "has"
+  members ||--o{ payments : "pays or gets"
 ```
 
 | Table | Holds |
@@ -204,6 +213,10 @@ erDiagram
 | `stops` | What is decided for each place: "Plan for" number, chosen stay, who books, booking details |
 | `stays`, `stay_rates` | Places to vote on, who added each one, who saw the price and when, and the listed price of each night |
 | `admins`, `admin_invites`, `activity` | Who runs a trip, one-time links, and the newest 200 changes on each trip |
+| `updates`, `comments` | News from admins, and what people say about each stay. A comment outlives its writer, without their name |
+| `seen` | The newest update, and the newest comment on each stay, that a member has seen |
+| `expenses`, `expense_shares` | What someone paid, in its own currency and in the one the group settles in, and what each person owes of it |
+| `payments` | Money one person gave another, and whether they said it arrived |
 | `ticks` | Which checklist items each member has done |
 | `settings` | The latest exchange rate for each pair of currencies, in billionths |
 | `old_*` | A copy of the answers from before a site could hold several trips. Nothing reads it. It is empty on a new site |
@@ -217,6 +230,9 @@ Every column is in `migrations/`, from `0005_trips.sql` on.
 - **Archiving and deleting.** An archived trip refuses every change except signing in, resetting a PIN, opening it again and deleting it. A deleted trip closes at once and is erased 7 days later, with its ticket files, by a daily job (`triggers` in `wrangler.jsonc`) or when someone starts or deletes a trip.
 - **Making and editing a trip.** `buildPlan` in `shared/plan.ts` turns the form into a plan or a list of problems. The browser uses it to show mistakes, and the Worker runs it again before saving. Two admins editing at once cannot overwrite each other: the second is told to reopen the form. A booked place can't be removed, and a currency can't change once amounts are typed in it.
 - **Adding and editing stays.** `buildStay` in `shared/stay.ts` checks the form in the browser and again in the Worker. Links lose their tracking codes, and two links to one place count as the same. Nothing opens the link. `stays.revision` stops two people overwriting each other. `stays.changes` goes up when the price, beds or link change, and a vote remembers the number it was made at. A price is refused if the dates or currency changed while it was being typed.
+- **Expenses.** `buildExpense` in `shared/ledger.ts` checks the form and splits the cost, in the browser and again in the Worker. The phone chooses the id, so sending an expense twice adds it once. `expenses.revision` stops two people overwriting each other. A cancelled expense or payment stays in the list with the name of whoever cancelled it. Someone who still counts in one can't be removed from the trip.
+- **Booked stays are not stored as expenses.** They are worked out from the booking and everyone's nights each time, so they follow a change of plan.
+- **Comments.** The trip only carries how many there are on each stay. The comments load when someone opens them. When an admin removes one, its text is erased.
 - **Every query is limited to one trip.** `openTrip` in `worker/trips.ts` finds the trip from the group link, and every route gets it from there. An id from another trip gets the same answer as one that does not exist. `test/api/isolation.test.ts` checks this with two trips.
 - The database itself refuses a vote by someone on one trip for a stay on another.
 - `activity` copies names in, so it still makes sense after someone is removed.
@@ -266,6 +282,13 @@ An admin sets a "Plan for" number per city. It can differ from the starting plan
 - What a person owes splits each night between the people sleeping there that night. The shares add up exactly to the total.
 - A real total in rupees is first split evenly over the nights, then between people in the same way.
 
+**Who owes whom** (`shared/ledger.ts`)
+
+- `balances` adds up what each person paid, owes and has paid back. The total is always 0.
+- `settleUp` pairs whoever owes most with whoever is owed most until nobody owes. That takes at most one payment fewer than there are people.
+- An odd coin goes to a different person each time, decided by the expense's id.
+- A payment counts once the person who got it says so. The Money tab also counts the ones still waiting, and says that it does.
+
 **Votes** (`countVotes`)
 
 Only approved people sleeping in a city count. Fewest "Not for me" comes first, then most "Love it", then most "Good". A tie has no leader. An admin makes the choice. Voting closes when the city is marked as booked.
@@ -297,7 +320,19 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `PUT /api/me/vote` | Signed in, approved and sleeping in that city | Save a vote. Clearing one needs only a sign-in. Both stop once the city is booked |
 | `POST /api/stays` | Signed in and approved | Add a place to stay. 5 each, unless they are an admin, and 30 on the list |
 | `PUT /api/stays/:id` | Whoever added it, until it is picked, or an admin | Change it |
-| `DELETE /api/stays/:id` | The same people, until someone else votes on it | Delete it for good |
+| `GET /api/stays/:id/comments` | Signed in and approved | The comments on a stay |
+| `POST /api/stays/:id/comments` | Signed in and approved | Add one. 100 on each stay, and 2 seconds apart |
+| `PUT /api/comments/:id` | Whoever asked, or an admin | Mark a question answered, or open again |
+| `DELETE /api/comments/:id` | Whoever wrote it, or an admin | Delete it. When an admin does, the others see that they did |
+| `PUT /api/me/seen` | Signed in and approved | Remember the newest update or comment they have seen |
+| `GET /api/money` | Signed in and approved | Every expense and payment |
+| `POST /api/expenses` | Signed in and approved | Add an expense, up to 300 on a trip |
+| `PUT /api/expenses/:id` | Whoever added it or paid it | Change it |
+| `DELETE /api/expenses/:id` | The same people, or an admin | Cancel it |
+| `POST /api/payments` | Either of the two people | Record a payment. It counts at once if whoever got the money records it |
+| `PUT /api/payments/:id` | Whoever got the money | Say it arrived |
+| `DELETE /api/payments/:id` | Whoever got the money, an admin, or whoever paid until it is confirmed | Cancel it |
+| `DELETE /api/stays/:id` | The same people, until someone else votes or comments on it | Delete it for good |
 | `POST /api/tickets` | Signed in | Store a ticket file |
 | `GET /api/tickets/:id` | Its owner or an admin, no header | Open a ticket. Everyone else gets 404 |
 | `DELETE /api/tickets/:id` | Its owner | Delete a ticket and its file |
@@ -317,6 +352,9 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `POST /api/organise/link` | Admin | Change the group link |
 | `PUT /api/organise/archive` | Admin | Archive the trip, or open it again |
 | `POST /api/organise/delete` | Admin, with the trip's name | Delete the trip |
+| `POST /api/organise/updates` | Admin | Post an update. The newest 30 are kept |
+| `DELETE /api/organise/updates/:id` | Admin | Delete one |
+| `PUT /api/organise/chat` | Admin | Save or clear the WhatsApp group's link |
 | `GET /api/organise/activity` | Admin | The newest 50 lines of what admins changed |
 
 Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when a form box is wrong. Outside the API, `/o/:code` sets the owner's cookie, and `/` and `/t/:code` return the page.
@@ -334,6 +372,8 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
 | Cost splitting and rounding | `shared/money.ts`, `sharePaid` in `shared/trip.ts` |
+| Expenses: checks, splitting, balances and settling up | `shared/ledger.ts`, `src/screens/Money.tsx`, `src/lib/expenseForm.ts`, `worker/money.ts` |
+| Updates and comments: limits, who may do what, how they look | `shared/talk.ts`, `worker/talk.ts`, `src/screens/Updates.tsx`, `src/screens/Comments.tsx` |
 | Budget warning wording, vote order | `shared/trip.ts` |
 | Currencies and exchange rate | `shared/money.ts`, `worker/rate.ts`, the `_minor` columns |
 | How long phones stay signed in | `PHONE_LASTS` in `worker/phones.ts` |
@@ -342,7 +382,7 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | PIN tries, lock times, reset codes, most people | Top of `worker/index.ts` and `worker/people.ts` |
 | Shortest allowed codes and secret | `MIN_LENGTH` in `worker/auth.ts` |
 | Title before the trip loads | `index.html` |
-| Invitation and reminder messages | `shared/message.ts` |
+| Invitation, reminder, update and question messages, and the ready-made updates | `shared/message.ts` |
 | Transfers, prices, places nearby, when to leave for the flight home | `src/lib/guide.ts`, `src/screens/Booked.tsx` |
 | How the checklist looks and saves | `Checklist` in `src/screens/Trip.tsx`, `savePrefs` in `worker/index.ts`, the `ticks` table |
 | Security headers | `worker/csp.ts`, `page` in `worker/index.ts`, `public/_headers` |

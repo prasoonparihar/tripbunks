@@ -9,8 +9,9 @@ import { count, shortDay } from '../../shared/words';
 import { GUIDES, mapRoute, mapSearch } from '../lib/guide';
 import { stayPhoto } from '../lib/look';
 import { Money, Paid } from '../ui';
+import { Comments } from './Comments';
 
-export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop: Stop; state: StopState; beds: number[]; me: PersonView; trip: TripState }) {
+export function Booked({ stay, stop, state, beds, me, trip, refresh }: { stay: Stay; stop: Stop; state: StopState; beds: number[]; me: PersonView; trip: TripState; refresh: () => Promise<void> }) {
   const { plan } = trip;
   const { together } = plan;
   const booking = state.booking;
@@ -53,6 +54,7 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
             )}
           </div>
           {booking?.joinUrl && <p className="hint">Join with your own Airbnb account to see the booking, the map and the group messages. Keep this link in the group.</p>}
+          <Comments stay={stay} trip={trip} refresh={refresh} />
         </div>
       </section>
 
@@ -68,6 +70,7 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
             <p className="hint">
               For your {count(myNights, 'night')}, out of <Paid amount={share.total} rate={trip.rate} /> in all. Each night is split between the people there that night, so it changes if the numbers do.
             </p>
+            <a className="text-button" href="#money">See who owes what</a>
           </section>
         )}
 

@@ -48,7 +48,7 @@ Friends never need an app or an account. They open the link in a browser and cho
 | Who | What they can see |
 | --- | --- |
 | Someone with the group link | Names, travel dates and times, nights, stays and votes |
-| Someone signed in and approved | The above, booking details, and their own flight numbers, note and tickets |
+| Someone signed in and approved | The above, booking details, updates, comments, everyone's expenses and payments, and their own flight numbers, note and tickets |
 | Admins | Everything on the site, including all tickets |
 | Anyone with the setup password | Every trip's name and link, and a backup of everything except PINs and ticket files. They can make themselves an admin |
 | Whoever controls the Cloudflare account | Everything stored, except the PINs themselves, which are kept as a keyed hash |
@@ -206,7 +206,7 @@ This version also lets admins edit the trip on the site. Checklist ticks and pri
 
 ## Back up
 
-Open your site, press "I run this site" (or open `/#site`), and press "Download a backup". The file holds every trip: names, flights, notes, votes, stays and booking details. Store it somewhere private, and never commit it. PINs and ticket files are not in it, so ask people to keep their original tickets.
+Open your site, press "I run this site" (or open `/#site`), and press "Download a backup". The file holds every trip: names, flights, notes, votes, stays, booking details, comments, updates, expenses and payments. Store it somewhere private, and never commit it. PINs and ticket files are not in it, so ask people to keep their original tickets.
 
 To restore, set up a new empty copy, open the same page and choose the file. A backup never goes into a site that already has a trip. After restoring:
 

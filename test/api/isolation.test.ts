@@ -11,6 +11,11 @@ let code: string;
 let boss: Phone;
 let meera: string;
 let ticket: string;
+let words: number;
+let news: number;
+const BILL = '11111111-1111-4111-8111-111111111111';
+const PAID = '22222222-2222-4222-8222-222222222222';
+const NONE = '33333333-3333-4333-8333-333333333333';
 
 beforeEach(async () => {
   await reset();
@@ -30,15 +35,23 @@ beforeEach(async () => {
   await confirmAll(boss, ['2027-10-13', null], ['2027-10-19', null]);
   await boss.call('PUT', '/api/me/prefs', { sharing: 'double', note: MARK });
   await boss.call('PUT', '/api/me/vote', { stayId: 'hill-stay', value: 'love' });
+  await boss.call('PUT', '/api/organise/chat', { link: `https://chat.whatsapp.com/${MARK}123456` });
+  await boss.call('POST', '/api/organise/updates', { text: `${MARK} news` });
+  await boss.call('POST', '/api/stays/hill-stay/comments', { text: `${MARK}?`, question: true });
+  const bill = { id: BILL, what: MARK, currency: DEMO.payCurrency, amount: 100, settled: null, paidBy: meera, split: 'equal', shares: [{ personId: meera, weight: 1 }, { personId: 'hill-rohan', weight: 1 }] };
+  expect((await boss.call('POST', '/api/expenses', bill)).status).toBe(201);
+  expect((await boss.call('POST', '/api/payments', { id: PAID, from: meera, to: 'hill-rohan', amount: 5 })).status).toBe(201);
+  words = (await env.DB.prepare('SELECT id FROM comments').first<number>('id'))!;
+  news = (await env.DB.prepare('SELECT id FROM updates').first<number>('id'))!;
   ticket = ((await (await boss.raw('POST', '/api/tickets', PDF as BodyInit)).json()) as { id: string }).id;
 });
 
-const snapshot = async () => JSON.stringify([await boss.trip(), (await boss.call('GET', '/api/organise/activity')).body]);
+const snapshot = async () => JSON.stringify([await boss.trip(), (await boss.call('GET', '/api/organise/activity')).body, (await boss.call('GET', '/api/money')).body, (await boss.call('GET', '/api/stays/hill-stay/comments')).body]);
 
 describe('an admin of one trip', () => {
   it('sees nothing of the other', async () => {
     const first = await admin();
-    for (const path of ['/api/trip', '/api/organise/activity']) {
+    for (const path of ['/api/trip', '/api/organise/activity', '/api/money']) {
       const text = JSON.stringify((await first.call('GET', path)).body);
       for (const secret of [MARK, 'hill', meera, ticket]) expect([path, secret, text.includes(secret)]).toEqual([path, secret, false]);
     }
@@ -50,7 +63,7 @@ describe('an admin of one trip', () => {
   it('cannot change it, and gets the same answer as for something that does not exist', async () => {
     const first = await admin();
     const before = await snapshot();
-    const tries = (person: string, stay: string, file: string) =>
+    const tries = (person: string, stay: string, file: string, bill: string, paid: string, comment: number, update: number) =>
       [
         ['POST', '/api/organise/pin-reset', { personId: person }],
         ['POST', '/api/organise/approve', { personId: person }],
@@ -67,15 +80,26 @@ describe('an admin of one trip', () => {
         ['DELETE', `/api/stays/${stay}`],
         ['PUT', '/api/me/vote', { stayId: stay, value: null }],
         ['DELETE', `/api/tickets/${file}`],
+        ['GET', `/api/stays/${stay}/comments`, undefined],
+        ['POST', `/api/stays/${stay}/comments`, { text: 'Hi' }],
+        ['DELETE', `/api/comments/${comment}`, undefined],
+        ['PUT', `/api/comments/${comment}`, { answered: true }],
+        ['DELETE', `/api/organise/updates/${update}`, undefined],
+        ['PUT', `/api/expenses/${bill}`, { revision: '' }],
+        ['DELETE', `/api/expenses/${bill}`, undefined],
+        ['POST', '/api/expenses', { id: NONE, what: 'x', currency: 'INR', amount: 5, settled: null, paidBy: person, split: 'equal', shares: [{ personId: person, weight: 1 }] }],
+        ['POST', '/api/payments', { id: NONE, from: 'priya', to: person, amount: 5 }],
+        ['PUT', `/api/payments/${paid}`, undefined],
+        ['DELETE', `/api/payments/${paid}`, undefined],
         ['POST', '/api/claim', { personId: person, pin: '5555' }],
         ['POST', '/api/claim', { personId: person, pin: '5555', code: 'AAAAA-AAAAA' }],
       ] as const;
-    const [real, made] = [tries(meera, 'hill-stay', ticket), tries('nobody', 'nothing', 'none')];
+    const [real, made] = [tries(meera, 'hill-stay', ticket, BILL, PAID, words, news), tries('nobody', 'nothing', 'none', NONE, NONE, 999_999, 999_999)];
     for (const [i, [method, path, body]] of real.entries()) {
       const reply = await first.call(method, path, body);
       const same = await first.call(made[i]![0], made[i]![1], made[i]![2]);
       expect([path, reply.status, reply.body.error]).toEqual([path, same.status, same.body.error]);
-      expect([400, 404]).toContain(reply.status);
+      expect([path, [400, 403, 404].includes(reply.status)]).toEqual([path, true]);
     }
     expect(await snapshot()).toBe(before);
   });
@@ -156,6 +180,17 @@ describe('a group link', () => {
     expect((await new Phone(code).call('GET', '/api/trip')).status).toBe(401);
     expect((await new Phone(await linkCode(env, 'hills', 2)).call('GET', '/api/trip')).status).toBe(200);
   });
+});
+
+it('gives nothing away when an id from the other trip is used again', async () => {
+  const first = await admin();
+  const before = await snapshot();
+  const bill = { id: BILL, what: 'Mine', currency: DEMO.payCurrency, amount: 5, settled: null, paidBy: 'priya', split: 'equal', shares: [{ personId: 'priya', weight: 1 }] };
+  expect((await first.call('POST', '/api/expenses', bill)).status).toBe(409);
+  expect((await first.call('POST', '/api/payments', { id: PAID, from: 'priya', to: 'asha', amount: 5 })).status).toBe(409);
+  await first.call('PUT', '/api/me/seen', { what: 'hill-stay', upto: 999_999 });
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM seen WHERE member_id = 'priya' AND what = 'hill-stay'").first('n')).toBe(0);
+  expect(await snapshot()).toBe(before);
 });
 
 it('refuses a vote across two trips in the database itself', async () => {

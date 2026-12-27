@@ -48,6 +48,9 @@ const ONLY: Partial<Record<BackupTable, string>> = {
   trips: 'deleted_at IS NULL',
   stay_rates: `stay_id IN (SELECT id FROM stays WHERE trip_id IN (${LIVE}))`,
   activity: `trip_id IN (${LIVE}) ORDER BY id`,
+  updates: `trip_id IN (${LIVE}) ORDER BY id`,
+  comments: `trip_id IN (${LIVE}) ORDER BY id`,
+  expense_shares: `expense_id IN (SELECT id FROM expenses WHERE trip_id IN (${LIVE}))`,
 };
 const where = (table: BackupTable): string => ONLY[table] ?? ((KEPT[table] as readonly string[]).includes('trip_id') ? `trip_id IN (${LIVE})` : `member_id IN (${LIVE_MEMBERS})`);
 const read = (column: string) => (column === 'claimed' ? '(profile_id IS NOT NULL OR reset_mac IS NOT NULL) AS claimed' : column);

@@ -1,9 +1,10 @@
-import { BedDouble, CalendarDays, Palmtree, SlidersHorizontal } from 'lucide-react';
+import { BedDouble, CalendarDays, Palmtree, SlidersHorizontal, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isFinished, type TripCard } from '../shared/api';
 import { firstDay, lastDay } from '../shared/itinerary';
 import type { CityId } from '../shared/types';
+import { unreadStays } from '../shared/talk';
 import { dateRange } from '../shared/words';
 import { api } from './lib/api';
 import { useTrip } from './lib/hooks';
@@ -15,17 +16,19 @@ import { EditStay } from './screens/EditStay';
 import { EditTrip, MakeTrip, NewTrip } from './screens/EditTrip';
 import { Flow, STEPS, type Step } from './screens/Flow';
 import { Site } from './screens/Site';
+import { Money } from './screens/Money';
 import { Organise } from './screens/Organise';
 import { Stays } from './screens/Stays';
 import { Trip } from './screens/Trip';
 import { WhosWhere } from './screens/WhosWhere';
 import { YourTrips } from './screens/YourTrips';
-import { CityPhoto, FacesOf } from './ui';
+import { CityPhoto, FacesOf, NewDot } from './ui';
 
 const TABS = [
   { id: 'trip', label: 'Trip', Icon: Palmtree },
   { id: 'whos-where', label: "Who's where", Icon: CalendarDays },
   { id: 'stays', label: 'Stays', Icon: BedDouble },
+  { id: 'money', label: 'Money', Icon: Wallet },
   { id: 'organise', label: 'Organise', Icon: SlidersHorizontal },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -153,7 +156,7 @@ function TripSite() {
     );
   }
 
-  const tabs = TABS.filter((t) => t.id !== 'organise' || trip.admin);
+  const tabs = TABS.filter((t) => (t.id !== 'organise' || trip.admin) && (t.id !== 'money' || me?.approved));
   const open = tabs.some((t) => t.id === tab) ? tab : 'trip';
   if (!me) {
     const purpose = invite ? 'invite' : !trip.owner ? null : trip.people.some((p) => p.admin) ? 'owner' : 'set-up';
@@ -218,6 +221,7 @@ function TripSite() {
     );
   }
 
+  const hasUnread = !trip.archived && unreadStays(trip).length > 0;
   return (
     <FacesOf plan={trip.plan} people={trip.people}>
       <nav className="dock" aria-label="Main">
@@ -225,6 +229,8 @@ function TripSite() {
           <a key={id} href={`#${id}`} aria-current={open === id ? 'page' : undefined}>
             <Icon size={22} aria-hidden="true" />
             <span>{label}</span>
+            {id === 'trip' && open !== 'trip' && trip.newUpdate && <NewDot label="new update" />}
+            {id === 'stays' && hasUnread && <NewDot label="new comments" />}
           </a>
         ))}
       </nav>
@@ -237,6 +243,7 @@ function TripSite() {
         {open === 'trip' && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} onTrips={() => setView({ kind: 'trips' })} />}
         {open === 'whos-where' && <WhosWhere trip={trip} />}
         {open === 'stays' && <Stays key={location.hash} trip={trip} me={me} refresh={refresh} onEdit={(city, stayId) => setView({ kind: 'stay', city, stayId })} />}
+        {open === 'money' && <Money trip={trip} me={me} refresh={refresh} />}
         {open === 'organise' && <Organise trip={trip} refresh={refresh} onEdit={() => setView({ kind: 'edit' })} onDeleted={() => setDeleted(true)} />}
       </main>
     </FacesOf>

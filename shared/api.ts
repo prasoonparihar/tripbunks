@@ -1,6 +1,7 @@
 /** What the Worker sends to the site. */
 import type { TripPlan } from './itinerary';
 import type { Rate } from './money';
+import type { Talk, Update } from './talk';
 import type { ArrivalChoice, CityId, Need, Sharing, Stay, Traveller, Vote } from './types';
 
 export interface Prefs {
@@ -76,6 +77,12 @@ export interface TripState {
   archived: boolean;
   /** While you are not signed in to this trip: who you are on this phone's other trips. */
   joinAs: JoinAs[];
+  /** Newest first. Like the three below, only sent to approved people who have signed in. */
+  updates: Update[];
+  newUpdate: boolean;
+  /** The WhatsApp group's invite link. */
+  chat: string | null;
+  talk: Talk[];
   /** Whether the owner's link was opened here in the last hour, so you may become an admin. */
   owner: boolean;
 }

@@ -29,7 +29,10 @@ It is not for travel agents, public events or solo travel diaries.
 - One site holds several trips. Anyone approved can start or copy one, and friends join with the PIN they already have.
 - An admin approves anyone who adds their own name.
 - It splits each night's cost between the people there that night, to the smallest coin.
-- Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
+- People ask questions about a stay next to the stay, and see which ones are still open.
+- Admins post updates on the site and pass them on to the group chat.
+- Everyone adds what they paid. The site includes the booked stays and gives a short list of payments to settle up.
+- Admins see who has not replied, and get a reminder ready to share on WhatsApp.
 
 **Current limit:** whoever hosts the site needs a Cloudflare account and a GitHub account.
 
@@ -67,12 +70,12 @@ These are plans, not promises. There are no dates. Only the steps marked done ar
 
 5. **Your own profile.** Only you can change your answers once you have signed in. Admins can suggest a change.
 6. **Every booking in one place.** Stays, group flights, transfers and activities, with deadlines.
-7. **Updates for the group chat.** Post on the site, then share to WhatsApp in a few taps. Keep the site on your phone's Home Screen.
-8. **Comments on places to stay.** Ask a question and keep the answer next to the place.
+7. **Updates for the group chat (done).** Post on the site, then share to WhatsApp in a few taps. Still to come: keeping the site on your phone's Home Screen.
+8. **Comments on places to stay (done).** Ask a question and keep the answer next to the place.
 
 ### After that: money and dates
 
-9. **Shared expenses.** Who paid, who shares it, and a short list of payments to settle up.
+9. **Shared expenses (done).** Who paid, who shares it, and a short list of payments to settle up.
 10. **Agree before you book.** Find dates, set a private budget limit, and confirm you're in.
 
 ### Later, if people ask

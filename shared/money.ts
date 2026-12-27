@@ -173,6 +173,9 @@ export function formatMoney(amount: number, code: string): string {
   return `${symbol}${showCoins && amount % coins(code) !== 0 ? plainAmount(amount, code) : grouped(divideRound(amount, coins(code)), code)}`;
 }
 
+/** "₹33.33": to the last coin, for sums people check against each other. */
+export const exactMoney = (amount: number, code: string): string => `${currency(code).symbol}${plainAmount(amount, code)}`;
+
 /** The exact amount without a symbol, for a box someone can edit. */
 export function plainAmount(amount: number, code: string): string {
   assertWhole(amount, 'Amount');

@@ -116,13 +116,17 @@ export async function changePlan(env: Env, trip: Trip, body: { version: number; 
   }
   if (plan.payCurrency !== trip.plan.payCurrency && stops.some((s) => s.booking?.paid)) throw badForm({ payCurrency: `Someone has already paid in ${trip.plan.payCurrency}.` });
 
+  const newMoney = plan.payCurrency !== trip.plan.payCurrency;
+  const noMoneyYet = 'NOT EXISTS (SELECT 1 FROM expenses WHERE trip_id = trips.id) AND NOT EXISTS (SELECT 1 FROM payments WHERE trip_id = trips.id)';
+  if (newMoney && !(await env.DB.prepare(`SELECT 1 FROM trips WHERE id = ? AND ${noMoneyYet}`).bind(trip.id).first())) throw badForm({ payCurrency: `There are already expenses in ${trip.plan.payCurrency}.` });
+
   const again = mustCheckAgain(trip.plan, plan, people);
   const text = JSON.stringify(plan);
   // Everything after the first line happens only if that line saved this very plan.
   const saved = 'EXISTS (SELECT 1 FROM trips WHERE id = ? AND version = ? AND plan = ?)';
   const now = [trip.id, trip.version + 1, text] as const;
   const [changed] = await env.DB.batch([
-    env.DB.prepare('UPDATE trips SET plan = ?, version = version + 1, reply_by = MIN(reply_by, ?), book_by = MIN(book_by, ?) WHERE id = ? AND version = ?').bind(text, firstDay(plan), firstDay(plan), trip.id, trip.version),
+    env.DB.prepare(`UPDATE trips SET plan = ?, version = version + 1, reply_by = MIN(reply_by, ?), book_by = MIN(book_by, ?) WHERE id = ? AND version = ?${newMoney ? ` AND ${noMoneyYet}` : ''}`).bind(text, firstDay(plan), firstDay(plan), trip.id, trip.version),
     ...gone.map((s) => env.DB.prepare(`DELETE FROM stops WHERE trip_id = ? AND city = ? AND ${saved}`).bind(trip.id, s.city, ...now)),
     ...plan.stops.map((s) => env.DB.prepare(`INSERT OR IGNORE INTO stops (trip_id, city) SELECT ?, ? WHERE ${saved}`).bind(trip.id, s.city, ...now)),
     ...again.map((p) => env.DB.prepare(`UPDATE members SET nights_confirmed = 0 WHERE id = ? AND ${saved}`).bind(p.id, ...now)),

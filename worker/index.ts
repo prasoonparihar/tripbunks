@@ -20,6 +20,8 @@ import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
 import { enterPassword, makeBackup, restoreBackup, siteState } from './site';
+import { COUNTS_IN_MONEY, addExpense, addPayment, cancelExpense, cancelPayment, changeExpense, confirmPayment, forgetCancelled, loadMoney } from './money';
+import { NO_TALK, addComment, loadComments, loadTalk, markAnswered, markSeen, postUpdate, removeComment, removeUpdate, saveChat } from './talk';
 import { addStay, changeStay, hideStay, removeStay } from './stays';
 import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
 import { changePlan, makeFirstTrip, openTrip, type Trip } from './trips';
@@ -426,14 +428,18 @@ async function removePerson(env: Env, trip: Trip, me: string, id: string): Promi
   // Otherwise removing a person could leave the trip with no admin.
   const isAdminToo = new Problem(409, `${row.name} is an admin. Remove them as an admin first.`);
   if (await isListed(env, id)) throw isAdminToo;
+  const owes = new Problem(409, `${row.name} is part of an expense or a payment. Cancel or change those on the Money tab first.`);
+  if (await env.DB.prepare(`SELECT 1 WHERE ${COUNTS_IN_MONEY}`).bind(id).first()) throw owes;
   await removeAllTickets(env, id);
-  const [gone] = await env.DB.batch([
-    env.DB.prepare('DELETE FROM members WHERE id = ?1 AND trip_id = ?2 AND NOT EXISTS (SELECT 1 FROM admins WHERE member_id = ?1)').bind(id, trip.id),
+  const cancelled = forgetCancelled(env, trip.id, id);
+  const results = await env.DB.batch([
+    ...cancelled,
+    env.DB.prepare(`DELETE FROM members WHERE id = ?1 AND trip_id = ?2 AND NOT EXISTS (SELECT 1 FROM admins WHERE member_id = ?1) AND NOT ${COUNTS_IN_MONEY}`).bind(id, trip.id),
     // The safety copy from before this site held several trips goes too.
     env.DB.prepare('DELETE FROM old_people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM members WHERE id = ?1)').bind(id),
     tidyProfiles(env),
   ]);
-  if (gone!.meta.changes < 1) throw isAdminToo;
+  if (results[cancelled.length]!.meta.changes < 1) throw (await isListed(env, id)) ? isAdminToo : owes;
   await log(env, trip, me, `removed ${row.name} from the trip`);
   return json({ ok: true });
 }
@@ -461,10 +467,12 @@ async function saveDates(request: Request, env: Env, trip: Trip, me: string): Pr
 // ---------- Routing ----------
 
 async function readTrip(env: Env, ctx: ExecutionContext, trip: Trip, { me, admin, phone }: Visitor, owner: boolean): Promise<Response> {
-  const [rows, rate] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx, trip.plan)]);
+  const [rows, rate, talk] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx, trip.plan), me ? loadTalk(env, trip, me) : NO_TALK]);
+  const approved = admin || rows.people.some((p) => p.id === me && p.approved);
   const state: TripState = {
     ...rows, id: trip.id, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, version: trip.version, rate, me, admin, owner,
-    link: admin || rows.people.some((p) => p.id === me && p.approved) ? trip.link : null,
+    link: approved ? trip.link : null,
+    ...(approved ? talk : NO_TALK),
     archived: trip.archived,
     joinAs: me === null && phone && !trip.archived ? await whoCanJoin(env, trip, phone) : [],
   };
@@ -536,6 +544,20 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     return json(await newTrip(request, env, trip, { ...visitor, me, phone }), 201);
   }
   if (area === 'me' && id === 'pin' && method === 'PUT' && me && phone) return json(await changeMyPin(request, env, trip, me, phone));
+  // Reading what the group wrote and paid works on an archived trip too.
+  const isApproved = async () => {
+    if (!me) throw new Problem(401, 'Pick your name and enter your PIN first.');
+    if (!(await env.DB.prepare('SELECT 1 FROM members WHERE id = ? AND approved = 1').bind(me).first())) throw new Problem(403, 'You can do this once an admin has approved you.');
+    return me;
+  };
+  if (area === 'money' && !id && method === 'GET') {
+    await isApproved();
+    return json(await loadMoney(env, trip));
+  }
+  if (area === 'stays' && id && extra === 'comments' && method === 'GET') {
+    await isApproved();
+    return json(await loadComments(env, trip, id, admin));
+  }
   // Signing in, reading and tidying up still work on an archived trip. Everything below changes something.
   const worksArchived = area === 'organise' && ['archive', 'delete', 'pin-reset', 'activity'].includes(id ?? '');
   if (trip.archived && !worksArchived) throw isArchived();
@@ -551,6 +573,23 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (id === 'accept') return acceptInvite(request, env, trip, who);
   }
 
+  if (area === 'stays' && id && extra === 'comments' && method === 'POST') return json(await addComment(request, env, trip, await isApproved(), admin, id), 201);
+  if (area === 'comments' && id && method === 'DELETE') return json(await removeComment(env, trip, await isApproved(), admin, id));
+  if (area === 'comments' && id && method === 'PUT') return json(await markAnswered(request, env, trip, await isApproved(), admin, id));
+  if (area === 'me' && id === 'seen' && method === 'PUT') return json(await markSeen(request, env, trip, await isApproved()));
+  if (area === 'expenses') {
+    const who = await isApproved();
+    if (method === 'POST' && !id) return json(await addExpense(request, env, trip, await currentRate(env, ctx, trip.plan), who), 201);
+    if (method === 'PUT' && id) return json(await changeExpense(request, env, trip, await currentRate(env, ctx, trip.plan), who, id));
+    if (method === 'DELETE' && id) return json(await cancelExpense(env, trip, who, admin, id));
+  }
+  if (area === 'payments') {
+    const who = await isApproved();
+    if (method === 'POST' && !id) return json(await addPayment(request, env, trip, who), 201);
+    if (method === 'PUT' && id) return json(await confirmPayment(env, trip, who, id));
+    if (method === 'DELETE' && id) return json(await cancelPayment(env, trip, who, admin, id));
+  }
+
   if (area === 'organise') {
     if (!admin || !me) throw new Problem(403, 'Only an admin can do that.');
     if (id === 'stops' && extra && method === 'PUT') return saveStop(request, env, trip, me, extra);
@@ -563,6 +602,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (id === 'people' && extra && method === 'DELETE') return removePerson(env, trip, me, extra);
     if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, trip, me, extra);
     if (id === 'stays' && extra && method === 'PUT') return json(await hideStay(request, env, trip, me, extra));
+    if (id === 'updates' && !extra && method === 'POST') return json(await postUpdate(request, env, trip, me), 201);
+    if (id === 'updates' && extra && method === 'DELETE') return json(await removeUpdate(env, trip, me, extra));
+    if (id === 'chat' && method === 'PUT') return json(await saveChat(request, env, trip, me));
     if (id === 'link' && method === 'POST') return json(await changeLink(env, trip, me));
     if (id === 'archive' && method === 'PUT') return json(await archiveTrip(request, env, trip, me));
     if (id === 'delete' && method === 'POST') return json(await deleteTrip(request, env, trip, me));

@@ -1,7 +1,9 @@
 /** Talks to the Worker. */
 import type { Activity, SiteState, TripCard, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { ExpenseInput, MoneyState } from '../../shared/ledger';
 import type { PlanInput } from '../../shared/plan';
 import type { StayInput } from '../../shared/stay';
+import type { Comment } from '../../shared/talk';
 import type { CityId, VoteValue } from '../../shared/types';
 
 const CODE_KEY = 'trip-code';
@@ -88,7 +90,28 @@ export const api = {
   removeStay: (id: string) => ok('DELETE', `/api/stays/${id}`),
   addTicket: (file: Blob) => call<{ id: string }>('POST', '/api/tickets', file),
   removeTicket: (id: string) => ok('DELETE', `/api/tickets/${id}`),
+  /** Remembers that someone has seen the updates, or a stay's comments, up to this one. */
+  seen: (what: string, upto: number) => ok('PUT', '/api/me/seen', { what, upto }),
+  comments: {
+    list: (stayId: string) => call<Comment[]>('GET', `/api/stays/${stayId}/comments`),
+    add: (stayId: string, text: string, question: boolean) => ok('POST', `/api/stays/${stayId}/comments`, { text, question }),
+    remove: (id: number) => ok('DELETE', `/api/comments/${id}`),
+    answered: (id: number, answered: boolean) => ok('PUT', `/api/comments/${id}`, { answered }),
+  },
+  money: {
+    look: () => call<MoneyState>('GET', '/api/money'),
+    /** The id is made here, so sending it again after a lost connection adds it once. */
+    addExpense: (id: string, expense: ExpenseInput) => ok('POST', '/api/expenses', { id, ...expense }),
+    changeExpense: (id: string, revision: string, expense: ExpenseInput) => ok('PUT', `/api/expenses/${id}`, { revision, ...expense }),
+    cancelExpense: (id: string) => ok('DELETE', `/api/expenses/${id}`),
+    addPayment: (id: string, from: string, to: string, amount: number) => ok('POST', '/api/payments', { id, from, to, amount }),
+    confirmPayment: (id: string) => ok('PUT', `/api/payments/${id}`),
+    cancelPayment: (id: string) => ok('DELETE', `/api/payments/${id}`),
+  },
   organise: {
+    postUpdate: (text: string) => ok('POST', '/api/organise/updates', { text }),
+    removeUpdate: (id: number) => ok('DELETE', `/api/organise/updates/${id}`),
+    chat: (link: string) => ok('PUT', '/api/organise/chat', { link }),
     stop: (city: CityId, change: Partial<{ startCount: number; bookedBy: string | null; chosenStayId: string | null; bookedCount: number | null }>) =>
       ok('PUT', `/api/organise/stops/${city}`, change),
     booking: (city: CityId, booking: Booking) => ok('PUT', `/api/organise/booking/${city}`, booking),

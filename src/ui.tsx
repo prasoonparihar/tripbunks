@@ -98,6 +98,16 @@ export function Paid({ amount, rate }: { amount: number; rate: Rate | null }) {
   );
 }
 
+/** A dot for something new, said aloud by screen readers. */
+export function NewDot({ label }: { label: string }) {
+  return (
+    <>
+      <span className="new-dot" aria-hidden="true" />
+      <span className="sr-only"> ({label})</span>
+    </>
+  );
+}
+
 export function CityChip({ city }: { city: CityId }) {
   const plan = usePlan();
   return (

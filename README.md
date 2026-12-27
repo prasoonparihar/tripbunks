@@ -1,6 +1,6 @@
 # TripBunks
 
-TripBunks is an open-source, self-hosted group trip planner. Friends or family confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
+TripBunks is an open-source, self-hosted group trip planner. Friends or family confirm their flights and nights, add their tickets, vote on where to stay and share what the trip costs. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
 
 <p>
   <img src="docs/images/cover.jpg" width="32%" alt="The opening page, where friends pick their name" />
@@ -28,11 +28,11 @@ Put your own copy online. [Read the seven steps first](docs/SELF-HOSTING.md#the-
 
 You still make the Cloudflare account, sign in and choose a password yourself. The Deploy button above needs no assistant and no terminal.
 
-**How is it different from Splitwise, Wanderlog or TREK?** It does a smaller job: it turns everyone's flights into beds needed per night and a fair share for each person, and friends need no account. For shared expenses only, use Splitwise. For maps and full itineraries, use Wanderlog, or [TREK](https://github.com/liketrek/TREK) if you want to host it yourself. [More comparisons](docs/product.md#how-it-compares).
+**How is it different from Splitwise, Wanderlog or TREK?** It does a smaller job: it turns everyone's flights into beds needed per night and a fair share for each person, and friends need no account. It also tracks shared expenses, with the booked stays already in them. For splitting bills without a trip to plan, use Splitwise. For maps and full itineraries, use Wanderlog, or [TREK](https://github.com/liketrek/TREK) if you want to host it yourself. [More comparisons](docs/product.md#how-it-compares).
 
 **Can I use parts of the code in my own project?** Yes. [docs/REUSE.md](docs/REUSE.md) lists the parts that work on their own, such as exact cost splitting and reading flight tickets, with tested examples.
 
-**Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. Admins see everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
+**Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. People an admin has approved also see booking details, updates, comments and shared expenses. Admins see everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
 
 **What does it cost?** The software is free. A small group should fit in Cloudflare's free plan, which includes [100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/limits/), [5 GB of D1 storage](https://developers.cloudflare.com/d1/platform/pricing/) and [1 GB of KV storage](https://developers.cloudflare.com/kv/platform/pricing/). The [self-hosting guide](docs/SELF-HOSTING.md#what-it-costs) lists the other limits, checked on 27 December 2026.
 
@@ -52,6 +52,10 @@ You still make the Cloudflare account, sign in and choose a password yourself. T
 - Add a place to stay from an Airbnb, Booking.com or any other link. You type in the beds and price, and everyone sees who added it.
 - Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me". If the price or beds change later, you are asked to check your vote.
 - Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
+- Ask a question or comment on a stay, and mark a question answered. A question can go to WhatsApp with a link to the right place.
+- Read the admins' updates on the Trip tab, and open the WhatsApp group from there.
+- Add what you paid for the group, in any of 34 currencies, split equally, by shares or by exact amounts. Booked stays are included by themselves.
+- See what you owe or get back, and a short list of payments that settles everything. When you say you have paid, the other person confirms it. Download it all as a spreadsheet.
 - See all your trips in one list, with one PIN for them. Join the next one with a tap.
 - Start your own trip on the same site once you are approved on one. You become its admin.
 - Tick off the trip's checklist, such as passport, visa or insurance.
@@ -61,6 +65,7 @@ You still make the Cloudflare account, sign in and choose a password yourself. T
 - Whoever sets up the trip is the first admin, like the person who starts a WhatsApp group. Add or remove others with a one-time link.
 - See who changed what.
 - See who has not finished, with a message ready to copy or send on WhatsApp.
+- Post an update, written yourself or from a ready-made one, then send it to your group chat with one more tap.
 - See beds needed per night: confirmed, not sure and no reply yet.
 - Edit any stay, or take it off the list and put it back with its votes.
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
@@ -119,7 +124,7 @@ There are no accounts, emails or passwords. There is a secret link for each trip
 | | How it works | What it allows |
 | --- | --- | --- |
 | **Group link** `/t/<code>` | Each trip has its own. The browser remembers the code and sends it with API calls. An admin can change it, which stops newcomers but not people who are signed in. | See names, travel times, nights, stays and votes. Pick a name. |
-| **Name and PIN** | The first person to pick a name sets its PIN. A cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
+| **Name and PIN** | The first person to pick a name sets its PIN. A cookie keeps them signed in. | Change your own answers. See booking details, updates, comments and expenses, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see any of the first four. |
 | **Setup password** at `/#site` | For whoever hosts the site. It works for an hour after you type it. Older copies have an owner's link instead. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
 | **Admin link** | An admin makes it for one named person. It works once, for 48 hours, and only when that person is signed in. | Become an admin on that device: see everyone's details and tickets, and use the Organise tab. |
 
@@ -141,6 +146,9 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 - **Up to 30 stays,** with 5 from each person who isn't an admin.
 - **Twelve photos to choose from.** You can't upload your own yet.
 - **Transfer times, places nearby and emergency numbers** are only there for the demo's places.
+- **The site records payments. It never moves money.** Balances are in one currency for each trip, and the exchange rate is fixed when an expense is saved. You can type what your bank really took instead.
+- **Up to 300 expenses and 300 payments** on a trip, 100 comments on a stay, and the newest 30 updates.
+- **No notifications.** People see new updates and comments when they open the site.
 - **Up to 8 places and 30 nights,** and 34 currencies.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
 - **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.

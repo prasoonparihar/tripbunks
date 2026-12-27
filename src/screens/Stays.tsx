@@ -6,14 +6,16 @@ import { bedsFor, headcounts, planFor } from '../../shared/beds';
 import { MAX_STAYS, mayEdit } from '../../shared/stay';
 import { nightsOf, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { CityId, Stay, VoteValue } from '../../shared/types';
+import { unreadStays } from '../../shared/talk';
 import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../shared/trip';
 import { formatMoney } from '../../shared/money';
 import { count, longDay, overNights, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { stayPhoto } from '../lib/look';
-import { AvatarStack, Money, Problem, tone } from '../ui';
+import { AvatarStack, Money, NewDot, Problem, tone } from '../ui';
 import { Booked } from './Booked';
+import { Comments } from './Comments';
 
 export const startCounts = (stops: StopState[]) => Object.fromEntries(stops.map((s) => [s.city, s.startCount])) as Record<CityId, number>;
 
@@ -37,6 +39,7 @@ export function Stays({ trip, me, refresh, onEdit }: {
   const beds = bedsFor(plan, city, headcounts(plan, trip.people, startCounts(trip.stops)));
   const votes = countVotes(plan, city, trip.stays, trip.votes, trip.people);
   const stays = trip.stays.filter((s) => s.city === city);
+  const unread = new Set(unreadStays(trip).map((s) => s.city));
   const booked = isBooked(city) ? trip.stays.find((s) => s.id === state.chosenStayId) : undefined;
 
   return (
@@ -52,11 +55,12 @@ export function Stays({ trip, me, refresh, onEdit }: {
                 <span className="sr-only"> (booked)</span>
               </>
             )}
+            {unread.has(s.city) && <NewDot label="new comments" />}
           </button>
         ))}
       </div>
       {booked ? (
-        <Booked stay={booked} stop={stop} state={state} beds={beds} me={me} trip={trip} />
+        <Booked stay={booked} stop={stop} state={state} beds={beds} me={me} trip={trip} refresh={refresh} />
       ) : (
         <>
       <p className="lead">
@@ -271,6 +275,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh, onEdi
           </p>
         )}
         <Problem problem={problem} />
+        <Comments stay={stay} trip={trip} refresh={refresh} />
       </div>
     </article>
   );

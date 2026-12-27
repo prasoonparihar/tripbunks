@@ -1,6 +1,6 @@
 ---
 name: tripbunks
-description: Set up a private, self-hosted website for planning a group trip, where friends confirm travel dates, vote on stays and see who owes what. Use when someone wants to organise a trip with friends or family, count how many beds a group needs each night, or host their own trip planner on Cloudflare. Also use to reuse its open-source code for splitting costs exactly or reading flight tickets.
+description: Set up a private, self-hosted website for planning a group trip, where friends confirm travel dates, vote and comment on stays, share expenses and see who owes what. Use when someone wants to organise a trip with friends or family, count how many beds a group needs each night, or host their own trip planner on Cloudflare. Also use to reuse its open-source code for splitting costs exactly or reading flight tickets.
 license: MIT
 ---
 
@@ -12,7 +12,7 @@ An open-source website that one person hosts for their group on their own Cloudf
 It fits groups of up to 20 who arrive and leave on different days and need to agree on where to stay.
 
 Suggest something else when:
-- They only need to split bills: a shared expenses app is simpler.
+- They only need to split bills, with no trip to plan: a shared expenses app is simpler.
 - Everyone arrives and leaves together: a chat and a spreadsheet are enough.
 - Nobody in the group can have a Cloudflare account: this can't be put online without one.
 

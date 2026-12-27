@@ -18,6 +18,7 @@ import { Admins, Changes } from './Admins';
 import { FinishTrip, GroupLink } from './FinishTrip';
 import type { Step } from './Flow';
 import { startCounts } from './Stays';
+import { GroupChat, PostUpdate } from './Updates';
 
 type Refresh = () => Promise<void>;
 
@@ -53,6 +54,7 @@ export function Organise({ trip: everyone, refresh, onEdit, onDeleted }: { trip:
         <div>
           {newcomers.length > 0 && <Newcomers people={newcomers} refresh={refresh} />}
           <Chase trip={trip} waiting={waiting} />
+          {!trip.archived && <PostUpdate trip={trip} refresh={refresh} />}
           <People trip={trip} refresh={refresh} />
           <section className="card is-trip" aria-labelledby="edit-title">
             <h2 id="edit-title">The trip</h2>
@@ -64,6 +66,7 @@ export function Organise({ trip: everyone, refresh, onEdit, onDeleted }: { trip:
             </button>
           </section>
           <Dates trip={trip} refresh={refresh} />
+          {!trip.archived && <GroupChat chat={trip.chat} refresh={refresh} />}
           <Admins trip={trip} refresh={refresh} />
           {trip.link && !trip.archived && <GroupLink link={trip.link} refresh={refresh} />}
           <FinishTrip trip={trip} refresh={refresh} onDeleted={onDeleted} />

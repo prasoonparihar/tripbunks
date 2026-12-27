@@ -9,16 +9,13 @@ import type { CityId, Flight } from '../../shared/types';
 import { capital, travelWords } from '../../shared/travelWords';
 import { count, countdown, dateRange, listOf, longDay, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
+import { today } from '../lib/clock';
 import { CREDITS } from '../lib/credits';
 import { useSave } from '../lib/hooks';
 import { photo, stayPhoto, travelIcons } from '../lib/look';
 import { Avatar, AvatarStack, CityPhoto, Field, Problem, tone } from '../ui';
 import { STEPS, stepNames, type Step } from './Flow';
-
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
+import { Updates } from './Updates';
 
 export function Trip({ trip, me, refresh, onEdit, onTrips }: { trip: TripState; me: PersonView; refresh: () => Promise<void>; onEdit: (step: Step) => void; onTrips: () => void }) {
   const { plan } = trip;
@@ -62,6 +59,7 @@ export function Trip({ trip, me, refresh, onEdit, onTrips }: { trip: TripState; 
             You're an admin, but not on this device. On the one you used before, open Organise and make a link for yourself under Admins. Another admin can also send you one.
           </p>
         )}
+        <Updates trip={trip} refresh={refresh} />
         {!trip.archived && <Next trip={trip} me={me} onEdit={onEdit} />}
         <div className="columns">
           <section aria-labelledby="mine-title">

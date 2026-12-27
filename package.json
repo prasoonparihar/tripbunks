@@ -1,6 +1,6 @@
 {
   "name": "tripbunks",
-  "description": "Open-source, self-hosted group trip planner: flights, beds per night, votes on stays and who owes what.",
+  "description": "Open-source, self-hosted group trip planner: flights, beds per night, votes on stays, shared expenses and who owes what.",
   "keywords": ["group trip planner", "travel", "self-hosted", "cloudflare-workers", "cost splitting", "flight ticket parser"],
   "repository": "github:prasoonparihar/tripbunks",
   "license": "MIT",

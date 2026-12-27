@@ -109,6 +109,122 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
 });
 
 /** Runs after the test above, on the trip it made. */
+test('an update, a question about a stay, and a shared taxi that gets paid back', async ({ browser }) => {
+  const maker = await phone(browser, OWNER);
+  await maker.emulateMedia({ reducedMotion: 'reduce' });
+  await maker.getByRole('button', { name: 'Meera', exact: true }).click();
+  await maker.getByLabel(/4-digit PIN/).fill('4444');
+  await maker.getByRole('button', { name: 'Become an admin' }).click();
+  await maker.getByRole('link', { name: 'Organise', exact: true }).click();
+  const post = maker.getByRole('region', { name: 'Post an update' });
+  await post.getByRole('button', { name: 'Add expenses' }).click();
+  await expect(post.getByLabel('Your update')).toHaveValue(/Money tab/);
+  await post.getByLabel('Your update').fill('Pack <b>warm</b> socks');
+  await post.getByRole('button', { name: 'Post it' }).click();
+  await expect(post.getByRole('status')).toContainText('on the site');
+  const message = new URL((await post.getByRole('link', { name: 'WhatsApp' }).getAttribute('href'))!).searchParams.get('text');
+  expect(message).toContain('Pack <b>warm</b> socks');
+  expect(message).toContain('/t/');
+  const chat = maker.getByRole('region', { name: 'WhatsApp group' });
+  await chat.getByLabel('Invite link').fill('https://evil.example/');
+  await chat.getByRole('button', { name: 'Save' }).click();
+  await expect(chat.getByRole('alert')).toBeVisible();
+  await noFaults(maker, 'posting an update');
+  await chat.getByLabel('Invite link').fill('https://chat.whatsapp.com/AbCdEf123456');
+  await chat.getByRole('button', { name: 'Save' }).click();
+  await expect(chat.getByRole('alert')).toHaveCount(0);
+
+  const friend = await phone(browser, `${GROUP}#stays`);
+  await friend.emulateMedia({ reducedMotion: 'reduce' });
+  await friend.getByRole('button', { name: 'Zoya', exact: true }).click();
+  await friend.getByLabel(/4-digit PIN/).fill('5555');
+  await friend.getByRole('link', { name: 'Trip (new update)' }).click();
+  const news = friend.getByRole('region', { name: /^Latest update/ });
+  await expect(news).toContainText('Pack <b>warm</b> socks');
+  await expect(news).toContainText('New');
+  await expect(news.getByRole('link', { name: 'Open the WhatsApp group' })).toHaveAttribute('href', 'https://chat.whatsapp.com/AbCdEf123456');
+  await noFaults(friend, 'a new update');
+
+  // Zoya asks, and Meera answers.
+  await friend.getByRole('link', { name: 'Stays', exact: true }).click();
+  const theirs = friend.getByRole('article', { name: 'Misty Hill House' });
+  await theirs.getByRole('button', { name: /^Ask or comment/ }).click();
+  await theirs.getByLabel('Your comment').fill('Is there <i>parking</i>?');
+  await theirs.getByLabel('This is a question').check();
+  await theirs.getByRole('button', { name: 'Send' }).click();
+  await expect(theirs.getByRole('button', { name: /^1 comment · 1 open question/ })).toBeVisible();
+  await theirs.getByRole('button', { name: 'Ask on WhatsApp' }).click();
+  await expect(theirs.getByText('about Misty Hill House: Is there <i>parking</i>?')).toBeVisible();
+  await noFaults(friend, 'a question about a stay');
+
+  await maker.reload();
+  await maker.getByRole('link', { name: 'Stays (new comments)' }).click();
+  const card = maker.getByRole('article', { name: 'Misty Hill House' });
+  await card.getByRole('button', { name: /^1 comment/ }).click();
+  await expect(card.getByText('Is there <i>parking</i>?')).toBeVisible();
+  await expect(maker.getByRole('link', { name: 'Stays', exact: true })).toBeVisible();
+  await card.getByLabel('Your comment').fill('Yes, for two cars.');
+  await card.getByRole('button', { name: 'Send' }).click();
+  await card.getByRole('button', { name: 'Mark answered' }).click();
+  await expect(card.getByText('Answered', { exact: true })).toBeVisible();
+  await noFaults(maker, 'an answered question');
+
+  // Zoya pays for a taxi, and Meera pays half of it back.
+  await friend.getByRole('link', { name: 'Money', exact: true }).click();
+  await expect(friend.getByRole('heading', { name: 'Nothing to share yet' })).toBeVisible();
+  await noFaults(friend, 'no expenses');
+  await friend.getByRole('button', { name: 'Add an expense' }).click();
+  await friend.getByRole('button', { name: 'Add it' }).click();
+  await expect(friend.getByLabel('What for')).toBeFocused();
+  await noFaults(friend, 'an empty expense');
+  await friend.getByLabel('What for').fill('Taxi & <b>snacks</b>');
+  await friend.getByLabel(/^Amount/).fill('1,000.01');
+  await friend.getByRole('radio', { name: 'Exact' }).check();
+  await friend.getByRole('textbox', { name: /^Meera/ }).fill('400');
+  await friend.getByRole('textbox', { name: /^Zoya/ }).fill('500');
+  await expect(friend.getByRole('alert').filter({ hasText: 'These add up to 900' })).toBeVisible();
+  await noFaults(friend, 'exact amounts that do not add up');
+  await friend.getByRole('radio', { name: 'Equally' }).check();
+  await friend.getByRole('checkbox', { name: /Meera/ }).check();
+  await friend.getByRole('checkbox', { name: /Zoya/ }).check();
+  await friend.getByRole('button', { name: 'Add it' }).click();
+  await expect(friend.getByRole('heading', { name: 'You get back' })).toBeVisible();
+  await friend.locator('.entry summary').first().click();
+  await expect(friend.locator('.entry').first()).toContainText('Taxi & <b>snacks</b>');
+  await noFaults(friend, 'an expense');
+
+  await maker.getByRole('link', { name: 'Money', exact: true }).click();
+  await expect(maker.getByRole('heading', { name: 'You owe' })).toBeVisible();
+  await maker.getByRole('button', { name: /^I've paid/ }).click();
+  await maker.getByLabel('Amount in INR').fill('300');
+  await noFaults(maker, 'paying someone back');
+  await maker.getByRole('button', { name: "I've paid", exact: true }).click();
+  await expect(maker.getByRole('region', { name: 'Waiting for a yes' })).toContainText('You paid Zoya ₹300');
+  await noFaults(maker, 'a payment waiting');
+  await friend.reload();
+  await friend.getByRole('button', { name: 'Yes, I got it' }).click();
+  await expect(friend.getByRole('region', { name: 'Waiting for a yes' })).toHaveCount(0);
+  await expect(friend.getByRole('region', { name: 'To settle up' })).toContainText('Meera pays you');
+  await expect(friend.getByRole('region', { name: 'What was paid' })).toContainText('Meera paid you');
+  const [file] = await Promise.all([friend.waitForEvent('download'), friend.getByRole('button', { name: 'Download as a spreadsheet' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^expenses-.*\.csv$/);
+
+  // It can be changed, then cancelled without disappearing.
+  await friend.locator('.entry summary').first().click();
+  await friend.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(friend.getByLabel(/^Amount/)).toHaveValue('1,000.01');
+  await friend.getByLabel(/^Amount/).fill('600');
+  await friend.getByRole('button', { name: 'Save' }).click();
+  await expect(friend.getByRole('heading', { name: "You're settled up" })).toBeVisible();
+  await friend.locator('.entry summary').first().click();
+  await friend.getByRole('button', { name: 'Cancel this expense' }).click();
+  await friend.getByRole('button', { name: 'Yes, cancel it' }).click();
+  await expect(friend.getByText('Cancelled by Zoya')).toBeVisible();
+  await expect(friend.getByRole('heading', { name: 'You owe' })).toBeVisible();
+  await noFaults(friend, 'a cancelled expense');
+});
+
+/** Runs after the tests above, on the same trip. */
 test('a second trip: copied, joined with one tap, given a new link, archived, deleted and brought back', async ({ browser }) => {
   // The owner's link always leads back in.
   const maker = await phone(browser, OWNER);

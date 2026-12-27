@@ -36,6 +36,14 @@ async function filled(): Promise<Phone> {
     env.DB.prepare("INSERT INTO votes (trip_id, member_id, stay_id, value) SELECT trip_id, ?, id, 'love' FROM stays LIMIT 1").bind(id),
     env.DB.prepare("UPDATE stops SET booked_by = ?, chosen_stay_id = (SELECT id FROM stays WHERE city = 'bangkok'), booked_count = 4, paid_minor = 123456, join_url = 'https://example.com/join' WHERE city = 'bangkok'").bind(id),
     env.DB.prepare('INSERT INTO tickets (id, member_id, mime, bytes, added_at) VALUES (?, ?, ?, 1, ?)').bind('ticket-1', second!.id, 'image/png', now),
+    env.DB.prepare("UPDATE trips SET chat_link = 'https://chat.whatsapp.com/AbCdEf123456'"),
+    env.DB.prepare("INSERT INTO updates (trip_id, at, who, text) VALUES ('first', 1, 'Asha', 'Booked'), ('first', 2, 'Asha', 'Two\nlines')"),
+    env.DB.prepare("INSERT INTO comments (trip_id, stay_id, member_id, at, text, question) SELECT trip_id, id, ?, 3, 'Pool?', 1 FROM stays LIMIT 1").bind(id),
+    env.DB.prepare("INSERT INTO comments (trip_id, stay_id, member_id, at, text, removed) SELECT trip_id, id, NULL, 4, '', 1 FROM stays LIMIT 1"),
+    env.DB.prepare("INSERT INTO seen SELECT ?, 'updates', 1").bind(id),
+    env.DB.prepare("INSERT INTO expenses (id, trip_id, at, what, currency, amount_minor, settled_minor, paid_by, added_by, split, revision) VALUES ('exp-1', 'first', 5, 'Taxi', 'INR', 101, 101, ?1, ?2, 'equal', 'r')").bind(id, second!.id),
+    env.DB.prepare("INSERT INTO expense_shares VALUES ('exp-1', ?1, 1, 51), ('exp-1', ?2, 1, 50)").bind(id, second!.id),
+    env.DB.prepare("INSERT INTO payments (id, trip_id, at, from_member, to_member, amount_minor) VALUES ('pay-1', 'first', 6, ?, ?, 50)").bind(second!.id, id),
   ]);
   return phone;
 }
@@ -124,8 +132,10 @@ describe('a backup', () => {
       members: ['profile_id', 'pin_fails', 'locked_until', 'lock_level', 'reset_mac', 'reset_expires', 'reset_fails', 'old_session'],
       admins: ['key'],
       activity: ['id'],
+      updates: ['id'],
+      comments: ['id'],
     };
-    const TABLES_LEFT_OUT = ['settings', 'profiles', 'phones', 'phone_members', 'tickets', 'admin_invites', 'owner_tries'];
+    const TABLES_LEFT_OUT = ['settings', 'profiles', 'phones', 'phone_members', 'tickets', 'admin_invites', 'owner_tries', 'seen'];
     const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'old!_%' ESCAPE '!' AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name NOT LIKE '!_cf%' ESCAPE '!' AND name <> 'd1_migrations'").all<{ name: string }>();
     expect(results.map((r) => r.name).sort()).toEqual([...BACKUP_TABLES, ...TABLES_LEFT_OUT].sort());
     for (const table of BACKUP_TABLES) {
@@ -189,7 +199,7 @@ describe('a backup', () => {
       return copy;
     };
     const bad = [
-      {}, [], { ...good, app: 'other' }, { ...good, format: 2 },
+      {}, [], { ...good, app: 'other' }, { ...good, format: 3 },
       change((b) => void (b.tables.trips = [])),
       change((b) => void (b.tables.trips[0]!.plan = '{}')),
       change((b) => void (b.tables.stays[0]!.url = 'javascript:alert(1)')),
@@ -197,6 +207,12 @@ describe('a backup', () => {
       change((b) => void (b.tables.stops[0]!.chosen_stay_id = 'nowhere')),
       change((b) => void (b.tables.members[0]!.name = null)),
       change((b) => void ((b.tables.members[0] as Record<string, unknown>).name = { a: 1 })),
+      change((b) => void (b.tables.trips[0]!.chat_link = 'https://evil.example/')),
+      change((b) => void (b.tables.expenses[0]!.paid_by = 'nowhere')),
+      change((b) => void (b.tables.expense_shares[0]!.member_id = 'nowhere')),
+      change((b) => void (b.tables.payments[0]!.to_member = 'nowhere')),
+      change((b) => void (b.tables.comments[0]!.stay_id = 'nowhere')),
+      change((b) => void delete (b.tables as Partial<Backup['tables']>).expenses),
       change((b) => void delete (b.tables as Partial<Backup['tables']>).nights),
     ];
     for (const [i, file] of bad.entries()) {
@@ -205,6 +221,19 @@ describe('a backup', () => {
     }
     expect((await phone.raw('POST', '/api/site/restore', 'not json')).status).toBe(400);
     expect((await phone.call('POST', '/api/site/restore', good)).status).toBe(200);
+  });
+
+  it('can still restore a file from before there were expenses and comments', async () => {
+    const phone = await filled();
+    await enter(phone);
+    const old = structuredClone(await backupFrom(phone)) as unknown as { format: number; tables: Record<string, Record<string, unknown>[]> };
+    old.format = 1;
+    for (const table of ['updates', 'comments', 'expenses', 'expense_shares', 'payments']) delete old.tables[table];
+    for (const trip of old.tables.trips!) delete trip.chat_link;
+    await wipe();
+    expect((await phone.call('POST', '/api/site/restore', old)).status).toBe(200);
+    const { tables } = await backupFrom(phone);
+    expect([tables.members.length, tables.expenses.length]).toEqual([old.tables.members!.length, 0]);
   });
 
   it('ignores columns it does not know', () => {

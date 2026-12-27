@@ -631,3 +631,55 @@ summary::-webkit-details-marker { display: none; }
   .flow-step { animation: rise .4s cubic-bezier(.2, .8, .2, 1) both; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* Updates, comments and money. */
+.dock a { position: relative; }
+.new-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--place-2); flex: none; }
+.dock .new-dot { position: absolute; top: 7px; left: calc(50% + 11px); }
+.new-tag { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--place-1-fill); color: #fff; font-size: .75rem; font-weight: 600; letter-spacing: 0; vertical-align: middle; }
+.new-tag.is-done { background: var(--fill); color: var(--ink-2); }
+.typed { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+.update { margin-top: 12px; }
+.update small, .comment-top small, .money-list small { color: var(--ink-2); font-size: .875rem; }
+.updates { margin: 0 0 16px; }
+.sheet .updates { margin-top: 0; }
+.updates h2, .post-update h2 { padding: 0; }
+.updates > .button { margin-top: 14px; }
+.post-update .places { margin: 14px 0; padding: 0; list-style: none; }
+.post-update form > .button { margin-top: 12px; }
+.post-update [role='group'] { margin-top: 16px; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: 0 18px; align-items: center; }
+.talk { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.comments { display: grid; gap: 14px; margin: 8px 0 16px; padding: 0; list-style: none; }
+.comments li { display: flex; gap: 10px; }
+.comments li > div { flex: 1; min-width: 0; }
+.comment-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.talk blockquote { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--fill); white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; }
+.send-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.tick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.tick input, .split-list input[type='checkbox'] { width: 22px; height: 22px; margin: 0; accent-color: var(--place-1-fill); flex: none; }
+.money-page .card > .button { margin-top: 14px; }
+.money-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.money-list > li { padding: 12px 0; }
+.money-list > li + li { border-top: 1px solid var(--line); }
+.money-list .chip-button { margin-top: 10px; }
+.transfer { display: flex; align-items: center; gap: 12px; }
+.transfer > span:first-child { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.transfer > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.transfer strong, .entry summary strong, .shares span:last-child { font-variant-numeric: tabular-nums; }
+.pay-form { margin-top: 12px; }
+.pay-form .field { margin-top: 12px; }
+.pay-form .hint { margin-top: 8px; }
+.money-list .entry { margin: 0 !important; }
+.entry summary > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.entry summary > svg { flex: none; color: var(--ink-2); }
+.entry summary small { display: block; font-weight: 400; }
+.entry.is-cancelled :is(.entry-title, summary strong) { text-decoration: line-through; color: var(--ink-2); }
+.shares li { gap: 12px; }
+.split-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.split-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.split-list label { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.split-list label > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.split-list input:not([type='checkbox']) { width: 118px; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--line-2); border-radius: var(--r); background: var(--card); font-size: 1.0625rem; text-align: right; }
+.split-list .has-error input:not([type='checkbox']) { border-color: var(--bad); }
+.split-list small { display: block; text-align: right; color: var(--ink-2); font-size: .875rem; }
+.trip-form .card > .segments { margin-top: 14px; }

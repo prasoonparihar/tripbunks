@@ -125,11 +125,12 @@ export async function removeStay(env: Env, trip: Trip, me: string, admin: boolea
   const stay = findMine(await loadTrip(env.DB, trip, me, true), me, admin, id);
   const done = await env.DB.prepare(
     `DELETE FROM stays WHERE id = ?1 AND trip_id = ?2
-       AND NOT EXISTS (SELECT 1 FROM votes WHERE stay_id = ?1 AND member_id <> ?3) AND NOT EXISTS (SELECT 1 FROM stops WHERE chosen_stay_id = ?1)`,
+       AND NOT EXISTS (SELECT 1 FROM votes WHERE stay_id = ?1 AND member_id <> ?3) AND NOT EXISTS (SELECT 1 FROM stops WHERE chosen_stay_id = ?1)
+       AND NOT EXISTS (SELECT 1 FROM comments WHERE stay_id = ?1 AND member_id IS NOT ?3)`,
   )
     .bind(id, trip.id, me)
     .run();
-  if (done.meta.changes < 1) throw new Problem(409, `Others have voted on ${stay.name}, or it has been picked, so it can't be deleted. An admin can take it off the list.`);
+  if (done.meta.changes < 1) throw new Problem(409, `Others have voted or commented on ${stay.name}, or it has been picked, so it can't be deleted. An admin can take it off the list.`);
   if (admin) await log(env, trip, me, `deleted ${stay.name} from the stays in ${stopFor(trip.plan, stay.city).name}`);
   return { ok: true };
 }

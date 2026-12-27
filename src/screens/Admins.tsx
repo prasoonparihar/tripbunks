@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Activity, PersonView, TripState } from '../../shared/api';
 import { adminMessage } from '../../shared/message';
 import { api, groupCode } from '../lib/api';
+import { when } from '../lib/clock';
 import { useSave } from '../lib/hooks';
 import { Avatar, Field, Problem, Share } from '../ui';
 
@@ -98,8 +99,6 @@ function Admin({ person, isMe, isLast, refresh }: { person: PersonView; isMe: bo
     </>
   );
 }
-
-const when = (at: number) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Fetched each time it is opened, so it doesn't slow down everything else. */
 export function Changes() {
