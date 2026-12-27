@@ -50,6 +50,8 @@ You still make the Cloudflare account, sign in and set the secret links yourself
 - Add a place to stay from an Airbnb, Booking.com or any other link. You type in the beds and price, and everyone sees who added it.
 - Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me". If the price or beds change later, you are asked to check your vote.
 - Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
+- See all your trips in one list, with one PIN for them. Join the next one with a tap.
+- Start your own trip on the same site once you are approved on one. You become its admin.
 - Tick off the trip's checklist, such as passport, visa or insurance.
 
 **For admins**
@@ -62,6 +64,8 @@ You still make the Cloudflare account, sign in and set the secret links yourself
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
 - See what each person owes, in the currency stays are priced in and the one you settle up in.
 - Make and edit the trip: name, dates, places, currencies, budget, a journey you make together and the checklist. The form says who will be asked to check their nights again.
+- Copy a trip with its places, checklist, friends and stays. Nobody's answers, prices or bookings are copied.
+- Change the group link if it leaks. Archive a trip when it is over, or delete it, with 7 days to undo that.
 - Add friends' names for them to pick.
 - Open everyone's tickets, approve or remove people who added themselves, take someone off a city, reset a PIN and change the deadlines.
 
@@ -111,12 +115,13 @@ There are no accounts, emails or passwords. There are two secret links, a PIN ea
 
 | | How it works | What it allows |
 | --- | --- | --- |
-| **Group link** `/t/<GROUP_CODE>` | The browser remembers the code and sends it with API calls. | See names, travel times, nights, stays and votes. Pick a name. |
+| **Group link** `/t/<code>` | Each trip has its own. The browser remembers the code and sends it with API calls. An admin can change it, which stops newcomers but not people who are signed in. | See names, travel times, nights, stays and votes. Pick a name. |
 | **Name and PIN** | The first person to pick a name sets its PIN. A cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
 | **Owner's link** `/o/<ORGANISER_CODE>` | For whoever hosts the site. It works for an hour after you open it. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
 | **Admin link** | An admin makes it for one named person. It works once, for 48 hours, and only when that person is signed in. | Become an admin on that device: see everyone's details and tickets, and use the Organise tab. |
 
-- Five wrong PINs lock a name for 15 minutes. Further rounds lock it for 1 hour, 6 hours, then 24 hours.
+- Five wrong PINs lock a name for 15 minutes. Further rounds lock it for 1 hour, 6 hours, then 24 hours. After six rounds in a row, or 40 wrong PINs across someone's trips, only an admin can open it on a new phone.
+- You can change your own PIN at the bottom of the Trip tab. It signs out your other phones.
 - To reset a PIN, an admin gets a one-time code to pass on. It lasts 48 hours. The answers stay.
 - Until a new name is approved, it does not count towards beds, costs or votes.
 - Anyone with the group link can take a name that nobody has claimed yet, so share it only with the group.
@@ -127,7 +132,8 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 
 ## Limits
 
-- **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for making a second one yet.
+- **Up to 10 open trips** on one site, and 50 with archived ones.
+- **Two PINs after a reset.** If an admin resets your PIN on one trip, you have a separate PIN for that trip from then on.
 - **Stay details are typed by hand.** The site never opens the links, because booking sites don't allow it. Prices are what someone saw on a date, not live prices, and the picture is of the place, not the stay.
 - **Up to 30 stays,** with 5 from each person who isn't an admin.
 - **Twelve photos to choose from.** You can't upload your own yet.

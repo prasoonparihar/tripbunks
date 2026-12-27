@@ -5,7 +5,7 @@
 import { currentFlight, planFor } from '../shared/beds';
 import { nightsOf, nightsOfTrip, stopFor, type TripPlan } from '../shared/itinerary';
 import type { PlanInput } from '../shared/plan';
-import { checkFlight, isDate, isTime, tidyFlightNo, tidyName } from '../shared/trip';
+import { checkFlight, isDate, isTime, tidyFlightNo } from '../shared/trip';
 import { MOST_MONEY } from '../shared/money';
 import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
@@ -15,23 +15,24 @@ import { isOwner, isSetUp, newResetCode, ownerCookie, pinMac, resetMac, sameSecr
 import { CSP } from './csp';
 import { loadTraveller, loadTrip } from './db';
 import type { Env } from './env';
+import { MAX_PEOPLE, MAX_WAITING, addMember, newProfile, readName, readPin, tidyProfiles } from './people';
 import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
 import { addStay, changeStay, hideStay, removeStay } from './stays';
 import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
 import { changePlan, makeFirstTrip, openTrip, type Trip } from './trips';
+import { archiveTrip, changeLink, changeMyPin, deleteTrip, eraseOldTrips, joinTrip, newTrip, tripsOnPhone, undoDelete, whoCanJoin } from './several';
 
 const MAX_PIN_TRIES = 5;
 const MINUTE = 60 * 1000;
 /** Each round of wrong PINs locks the name for longer. After the last, it stays at 24 hours. */
 const LOCKS = [15 * MINUTE, 60 * MINUTE, 6 * 60 * MINUTE, 24 * 60 * MINUTE] as const;
+/** After this many locks in a row, or wrong PINs on all their trips together, only a reset opens the name on a new phone. */
+const MOST_LOCKS = 6;
+const MOST_WRONG_PINS = 40;
 const MAX_RESET_TRIES = 10;
 const RESET_LASTS = 48 * 60 * MINUTE;
-const MAX_PEOPLE = 20;
-/** So made-up names can't fill the list. */
-const MAX_WAITING = 5;
-
 const isPlace = (plan: TripPlan, city: unknown): city is CityId => plan.stops.some((s) => s.city === city);
 const NEEDS: readonly Need[] = ['in', 'maybe', 'out'];
 const CHOICES: readonly ArrivalChoice[] = ['straight', 'rest', 'near', 'late-ride'];
@@ -47,72 +48,16 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...headers } });
 }
 
+const isArchived = () => new Problem(409, 'This trip is archived, so it can only be read. An admin can open it again.');
+
 const refusal = ({ message, status, fields }: Problem): Response => json({ error: message, ...(fields ? { fields } : {}) } satisfies ApiProblem, status);
 
 // ---------- Signing in ----------
-
-/** Removes profiles that no longer belong to anyone's place on a trip. */
-const tidyProfiles = (env: Env) => env.DB.prepare('DELETE FROM profiles WHERE NOT EXISTS (SELECT 1 FROM members WHERE profile_id = profiles.id)');
-
-type When = 'nobody has the name' | 'the code matches' | 'always';
-const WHEN: Record<When, string> = {
-  'nobody has the name': 'profile_id IS NULL AND reset_mac IS NULL AND ?4 IS NULL',
-  'the code matches': 'reset_mac = ?4',
-  always: '?4 IS NULL',
-};
-
-/**
- * Gives a place on a trip a new profile with this PIN, and signs out every phone that had it.
- * Whoever does this gets this trip only: an older profile keeps its own PIN and its other trips.
- */
-async function newProfile(env: Env, trip: Trip, memberId: string, pin: string, when: When, code: string | null = null): Promise<boolean> {
-  const id = crypto.randomUUID();
-  const mac = await pinMac(env, id, pin);
-  const [, taken] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO profiles (id, name, pin_mac, created_at) SELECT ?3, name, ?5, ?6 FROM members WHERE id = ?1 AND trip_id = ?2 AND ${WHEN[when]}`).bind(memberId, trip.id, id, code, mac, Date.now()),
-    env.DB.prepare(
-      `UPDATE members SET profile_id = ?3, reset_mac = NULL, reset_expires = NULL, reset_fails = 0, pin_fails = 0, locked_until = NULL, lock_level = 0, old_session = NULL
-       WHERE id = ?1 AND trip_id = ?2 AND ${WHEN[when]}`,
-    ).bind(memberId, trip.id, id, code),
-    env.DB.prepare('DELETE FROM phone_members WHERE member_id = (SELECT id FROM members WHERE profile_id = ?)').bind(id),
-    tidyProfiles(env),
-  ]);
-  return taken!.meta.changes === 1;
-}
 
 async function enterTrip(request: Request, env: Env, trip: Trip, visitor: Visitor, me: string): Promise<Member> {
   const { phone, cookies } = await signIn(request, env, trip.id, visitor.phone, me);
   visitor.cookies.push(...cookies);
   return { ...visitor, me, phone };
-}
-
-function readPin(pin: unknown): string {
-  if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw new Problem(400, 'Choose a 4-digit PIN.', { pin: 'Use 4 digits.' });
-  return pin;
-}
-
-function readName(text: unknown): string {
-  const name = typeof text === 'string' ? tidyName(text) : null;
-  if (!name) throw new Problem(400, 'Use letters, up to 24 characters.', { name: 'Use letters, up to 24 characters.' });
-  return name;
-}
-
-/** Adds someone to the list. With a PIN, the name is theirs already. Without, it waits for whoever picks it. */
-async function addMember(env: Env, trip: Trip, name: string, pin: string | null, approved: boolean, mostWaiting: number): Promise<string> {
-  const [id, profile] = [crypto.randomUUID(), pin === null ? null : crypto.randomUUID()];
-  const results = await env.DB.batch([
-    ...(profile ? [env.DB.prepare('INSERT INTO profiles (id, name, pin_mac, created_at) VALUES (?, ?, ?, ?)').bind(profile, name, await pinMac(env, profile, pin!), Date.now())] : []),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO members (id, trip_id, profile_id, name, position, approved)
-       SELECT ?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), 0) + 1 FROM members WHERE trip_id = ?2), ?7
-       WHERE (SELECT COUNT(*) FROM members WHERE trip_id = ?2) < ?5 AND (SELECT COUNT(*) FROM members WHERE trip_id = ?2 AND approved = 0) < ?6`,
-    ).bind(id, trip.id, profile, name, MAX_PEOPLE, mostWaiting, approved ? 1 : 0),
-    tidyProfiles(env),
-  ]);
-  if (results[profile ? 1 : 0]!.meta.changes === 1) return id;
-  const taken = await env.DB.prepare('SELECT name FROM members WHERE name = ? AND trip_id = ?').bind(name, trip.id).first<{ name: string }>();
-  if (taken) throw new Problem(409, `${taken.name} is already on the list. Pick that name instead.`);
-  throw new Problem(409, approved ? `A trip can have up to ${MAX_PEOPLE} people.` : 'No more names can be added right now. Ask an admin.');
 }
 
 /** The owner's first visit to an empty site: makes the trip, their place on it, and them its admin. */
@@ -135,7 +80,10 @@ async function claim(request: Request, env: Env, trip: Trip, visitor: Visitor, o
     return json({ me });
   };
 
-  if (typeof body.name === 'string') return enter(await addMember(env, trip, readName(body.name), pin, false, owner ? MAX_PEOPLE : MAX_WAITING));
+  if (typeof body.name === 'string') {
+    if (trip.archived) throw isArchived();
+    return enter(await addMember(env, trip, readName(body.name), pin, false, owner ? MAX_PEOPLE : MAX_WAITING));
+  }
 
   const id = typeof body.personId === 'string' ? body.personId : refuse();
   if (body.replacePin === true) {
@@ -145,7 +93,7 @@ async function claim(request: Request, env: Env, trip: Trip, visitor: Visitor, o
     await log(env, trip, id, "chose a new PIN with the owner's link");
     return enter(id);
   }
-  if (await newProfile(env, trip, id, pin, 'nobody has the name')) return enter(id);
+  if (!trip.archived && (await newProfile(env, trip, id, pin, 'nobody has the name'))) return enter(id);
 
   const row = await env.DB.prepare('SELECT reset_mac FROM members WHERE id = ? AND trip_id = ?').bind(id, trip.id).first<{ reset_mac: string | null }>();
   if (!row) throw new Problem(404, 'That name is not on the list any more. Refresh the page.');
@@ -158,17 +106,26 @@ async function claim(request: Request, env: Env, trip: Trip, visitor: Visitor, o
   const now = Date.now();
   const attempt = await env.DB.prepare(
     `UPDATE members SET pin_fails = pin_fails + 1
-     WHERE id = ?1 AND trip_id = ?4 AND profile_id IS NOT NULL AND pin_fails < ?2 AND (locked_until IS NULL OR locked_until <= ?3)
+     WHERE id = ?1 AND trip_id = ?4 AND profile_id IS NOT NULL AND pin_fails < ?2 AND (locked_until IS NULL OR locked_until <= ?3) AND lock_level < ?5
+       AND (SELECT pin_fails FROM profiles WHERE id = profile_id) < ?6
      RETURNING profile_id, pin_fails, lock_level, (SELECT pin_mac FROM profiles WHERE id = profile_id) AS pin_mac`,
   )
-    .bind(id, MAX_PIN_TRIES, now, trip.id)
+    .bind(id, MAX_PIN_TRIES, now, trip.id, MOST_LOCKS, MOST_WRONG_PINS)
     .first<{ profile_id: string; pin_mac: string; pin_fails: number; lock_level: number }>();
   if (!attempt) {
-    const locked = await env.DB.prepare('SELECT locked_until FROM members WHERE id = ?').bind(id).first<{ locked_until: number | null }>();
+    const locked = await env.DB.prepare('SELECT locked_until, profile_id, lock_level, (SELECT pin_fails FROM profiles WHERE id = profile_id) AS wrong FROM members WHERE id = ?')
+      .bind(id)
+      .first<{ locked_until: number | null; profile_id: string | null; lock_level: number; wrong: number | null }>();
+    if (locked && !locked.profile_id) throw isArchived();
+    if (locked && (locked.lock_level >= MOST_LOCKS || (locked.wrong ?? 0) >= MOST_WRONG_PINS)) throw new Problem(423, 'Too many wrong PINs. Ask an admin to reset it. Phones that are already signed in still work.');
     throw lockedOut((locked?.locked_until ?? now + LOCKS[0]) - now);
   }
+  await env.DB.prepare('UPDATE profiles SET pin_fails = pin_fails + 1 WHERE id = ?').bind(attempt.profile_id).run();
   if (await sameSecret(attempt.pin_mac, await pinMac(env, attempt.profile_id, pin))) {
-    await env.DB.prepare('UPDATE members SET pin_fails = 0, locked_until = NULL, lock_level = 0 WHERE id = ?').bind(id).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE members SET pin_fails = 0, locked_until = NULL, lock_level = 0 WHERE id = ?').bind(id),
+      env.DB.prepare('UPDATE profiles SET pin_fails = 0 WHERE id = ?').bind(attempt.profile_id),
+    ]);
     return enter(id);
   }
   const left = MAX_PIN_TRIES - attempt.pin_fails;
@@ -502,9 +459,14 @@ async function saveDates(request: Request, env: Env, trip: Trip, me: string): Pr
 
 // ---------- Routing ----------
 
-async function readTrip(env: Env, ctx: ExecutionContext, trip: Trip, { me, admin }: Visitor, owner: boolean): Promise<Response> {
+async function readTrip(env: Env, ctx: ExecutionContext, trip: Trip, { me, admin, phone }: Visitor, owner: boolean): Promise<Response> {
   const [rows, rate] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx, trip.plan)]);
-  const state: TripState = { ...rows, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, version: trip.version, rate, me, admin, owner };
+  const state: TripState = {
+    ...rows, id: trip.id, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, version: trip.version, rate, me, admin, owner,
+    link: admin || rows.people.some((p) => p.id === me && p.approved) ? trip.link : null,
+    archived: trip.archived,
+    joinAs: me === null && phone && !trip.archived ? await whoCanJoin(env, trip, phone) : [],
+  };
   return json(state);
 }
 
@@ -516,13 +478,20 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
     return openTicket(env, path[1], tripId, me, admin);
   }
   // A header, not a cookie, so another website can never make these calls for someone.
-  const trip = await openTrip(env, request.headers.get('X-Trip-Code') ?? '');
-  if (!trip) {
+  const code = request.headers.get('X-Trip-Code');
+  // This phone's own list, which needs no trip to be open.
+  if (path[0] === 'trips' && code !== null) {
+    const { phone, cookies } = await whoIsThis(request, env, '');
+    const done = path[1] && path[2] === 'undo-delete' && request.method === 'POST' ? await undoDelete(env, phone, path[1]) : request.method === 'GET' && !path[1] ? await tripsOnPhone(env, phone) : null;
+    if (done) return json(done, 200, cookies[0] ? { 'Set-Cookie': cookies[0] } : {});
+  }
+  const opened = await openTrip(request, env, code ?? '');
+  if (!opened) {
     if (!(await isOwner(request, env))) throw new Problem(503, "This site is running, but it has no trip in it yet. Whoever runs it can make one with the owner's link.");
     if (path[0] === 'set-up' && request.method === 'POST') return setUp(request, env);
     throw new Problem(503, 'This site has no trip in it yet.', { setUp: 'You can make it.' });
   }
-  const visitor = await whoIsThis(request, env, trip.id);
+  const { trip, visitor } = opened;
   let reply: Response;
   try {
     reply = await route(request, env, ctx, path, trip, visitor);
@@ -544,6 +513,17 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (phone) await signOut(env, trip.id, phone).run();
     return json({ ok: true });
   }
+
+  if (area === 'new-trip' && method === 'POST') {
+    if (!me || !phone) throw new Problem(401, 'Pick your name and enter your PIN first.');
+    ctx.waitUntil(eraseOldTrips(env));
+    return json(await newTrip(request, env, trip, { ...visitor, me, phone }), 201);
+  }
+  if (area === 'me' && id === 'pin' && method === 'PUT' && me && phone) return json(await changeMyPin(request, env, trip, me, phone));
+  // Signing in, reading and tidying up still work on an archived trip. Everything below changes something.
+  const worksArchived = area === 'organise' && ['archive', 'delete', 'pin-reset', 'activity'].includes(id ?? '');
+  if (trip.archived && !worksArchived) throw isArchived();
+  if (area === 'join' && method === 'POST') return json({ me: await joinTrip(request, env, trip, visitor) });
 
   if (area === 'become-admin' && method === 'POST') {
     if (!me || !phone) throw new Problem(401, 'Pick your name and enter your PIN first.');
@@ -567,6 +547,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, [area, i
     if (id === 'people' && extra && method === 'DELETE') return removePerson(env, trip, me, extra);
     if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, trip, me, extra);
     if (id === 'stays' && extra && method === 'PUT') return json(await hideStay(request, env, trip, me, extra));
+    if (id === 'link' && method === 'POST') return json(await changeLink(env, trip, me));
+    if (id === 'archive' && method === 'PUT') return json(await archiveTrip(request, env, trip, me));
+    if (id === 'delete' && method === 'POST') return json(await deleteTrip(request, env, trip, me));
     if (id === 'dates' && method === 'PUT') return saveDates(request, env, trip, me);
     if (id === 'activity' && method === 'GET') return json(await recentActivity(env, trip));
     if (id === 'admins' && method === 'POST' && !extra) return json(await inviteAdmin(request, env, trip, me));
@@ -633,5 +616,9 @@ export default {
       console.error('Unexpected problem', error instanceof Error ? error.stack : error);
       return json({ error: 'Something went wrong on our side. Try again in a moment.' } satisfies ApiProblem, 500);
     }
+  },
+  /** Once a day: erases trips that were deleted a week ago. */
+  async scheduled(_event, env): Promise<void> {
+    await eraseOldTrips(env);
   },
 } satisfies ExportedHandler<Env>;

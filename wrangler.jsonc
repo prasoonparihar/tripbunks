@@ -15,6 +15,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "tripbunks", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  // Once a day, erases trips that were deleted more than a week ago.
+  "triggers": { "crons": ["17 3 * * *"] },
   "kv_namespaces": [{ "binding": "TICKETS", "id": "00000000000000000000000000000000" }],
   // The site also needs the secrets in .env.example. Until they are set it answers every request with a 503.
   // Request logs stay off: addresses contain the group's private code.

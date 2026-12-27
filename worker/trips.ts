@@ -2,9 +2,10 @@
 import { DEMO } from '../shared/demo';
 import { addDays, firstDay, type TripPlan } from '../shared/itinerary';
 import { buildPlan, mustCheckAgain, type PlanInput } from '../shared/plan';
-import { sameSecret, sign } from './auth';
+import { isOwner, sameSecret, sign } from './auth';
 import { loadTrip } from './db';
 import type { Env } from './env';
+import { whoIsThis, type Visitor } from './phones';
 import { Problem } from './problem';
 
 export interface Trip {
@@ -13,51 +14,72 @@ export interface Trip {
   replyBy: string;
   bookBy: string;
   version: number;
+  archived: boolean;
+  /** The secret part of the group link, as it is now. */
+  link: string;
 }
 
-interface TripRow {
+export interface TripRow {
   id: string;
   plan: string | null;
   reply_by: string;
   book_by: string;
   link_version: number;
   version: number;
+  is_first: number;
+  archived_at: number | null;
 }
 
-const toTrip = (row: TripRow): Trip => ({
-  id: row.id,
-  // A trip from before plans were stored still uses the one in the code.
-  plan: row.plan === null ? DEMO : (JSON.parse(row.plan) as TripPlan),
-  replyBy: row.reply_by,
-  bookBy: row.book_by,
-  version: row.version,
-});
+/** A trip from before plans were stored still uses the one in the code. */
+export const planOf = (text: string | null): TripPlan => (text === null ? DEMO : (JSON.parse(text) as TripPlan));
 
 const signature = async (env: Env, id: string, version: number) => (await sign(env.SESSION_SECRET, `join:${id}:${version}`)).slice(0, 32);
 
 /** The secret part of a trip's group link. It is worked out, never stored. */
 export const linkCode = async (env: Env, id: string, version: number): Promise<string> => `${id}-${await signature(env, id, version)}`;
 
-/** The trip a group link opens. Null when it is this site's own link and there is no trip yet. The same refusal for a wrong code, a changed link and a trip that never was. */
-export async function openTrip(env: Env, code: string): Promise<Trip | null> {
-  if (await sameSecret(code, env.GROUP_CODE)) {
-    const first = await env.DB.prepare('SELECT * FROM trips WHERE is_first = 1').first<TripRow>();
-    return first && toTrip(first);
-  }
-  const [, id, given] = /^([a-z0-9]{1,40})-([0-9a-f]{32})$/.exec(code) ?? [];
-  const row = id ? await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first<TripRow>() : null;
+/** The first trip keeps the site's own link until an admin changes it. */
+export const linkOf = async (env: Env, row: Pick<TripRow, 'id' | 'link_version' | 'is_first'>): Promise<string> =>
+  row.is_first === 1 && row.link_version === 1 ? env.GROUP_CODE : linkCode(env, row.id, row.link_version);
+
+const toTrip = async (env: Env, row: TripRow): Promise<Trip> => ({
+  id: row.id,
+  plan: planOf(row.plan),
+  replyBy: row.reply_by,
+  bookBy: row.book_by,
+  version: row.version,
+  archived: row.archived_at !== null,
+  link: await linkOf(env, row),
+});
+
+/**
+ * The trip a link opens, and who is asking. Null when it is this site's own link and there is no trip yet.
+ * A phone that is signed in to the trip gets in with an old link too, so changing the link only stops newcomers.
+ * The refusal is the same for a wrong code, a changed link, a deleted trip and one that never was.
+ */
+export async function openTrip(request: Request, env: Env, code: string): Promise<{ trip: Trip; visitor: Visitor } | null> {
+  const isSiteLink = await sameSecret(code, env.GROUP_CODE);
+  const [, id, given] = /^([a-z0-9]{1,40})(?:-([0-9a-f]{32}))?$/.exec(code) ?? [];
+  const row = isSiteLink
+    ? await env.DB.prepare('SELECT * FROM trips WHERE is_first = 1').first<TripRow>()
+    : id
+      ? await env.DB.prepare('SELECT * FROM trips WHERE id = ? AND deleted_at IS NULL').bind(id).first<TripRow>()
+      : null;
+  if (isSiteLink && !row) return null;
   // Checked even when there is no such trip, so the time taken doesn't tell.
-  const right = await sameSecret(given ?? '', await signature(env, id ?? '', row?.link_version ?? 0));
-  if (!row || !right) throw new Problem(401, 'This page needs the group link. Ask whoever sent it to you.');
-  return toTrip(row);
+  const signed = await sameSecret(given ?? '', await signature(env, id ?? '', row?.link_version ?? 0));
+  const right = isSiteLink ? row!.link_version === 1 || (await isOwner(request, env)) : signed;
+  const visitor = row && (await whoIsThis(request, env, row.id));
+  if (!row || !visitor || !(right || visitor.me)) throw new Problem(401, 'This page needs the group link. Ask whoever sent it to you.');
+  return { trip: await toTrip(env, row), visitor };
 }
 
-const newId = (): string => crypto.randomUUID().slice(0, 8);
+export const newId = (): string => crypto.randomUUID().slice(0, 8);
 
 export const badForm = (fields: Record<string, string>) => new Problem(400, 'Check the highlighted details.', fields);
 
 /** Two weeks to reply and one more to book, but never after the trip has started. */
-function firstDeadlines(plan: TripPlan, today: string): [string, string] {
+export function firstDeadlines(plan: TripPlan, today: string): [string, string] {
   const before = (date: string) => (date < firstDay(plan) ? date : firstDay(plan));
   return [before(addDays(today, 14)), before(addDays(today, 21))];
 }
@@ -74,7 +96,7 @@ export async function makeFirstTrip(env: Env, input: Partial<PlanInput> | null):
     ...plan.stops.map((s) => env.DB.prepare('INSERT INTO stops (trip_id, city) SELECT id, ? FROM trips WHERE id = ?').bind(s.city, id)),
   ]);
   if (made!.meta.changes !== 1) throw new Problem(409, 'This site already has a trip. Refresh the page.');
-  return { id, plan, replyBy, bookBy, version: 1 };
+  return { id, plan, replyBy, bookBy, version: 1, archived: false, link: env.GROUP_CODE };
 }
 
 /** Saves a changed plan. People whose nights are different are asked to check them again. Deadlines never fall after the trip has started. */

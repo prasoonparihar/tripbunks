@@ -117,7 +117,7 @@ More details:
 
 - The site keeps the group code in the browser's local storage, so the bare address works on the next visit.
 - If any of the three secrets is missing, too short or still a "change me" placeholder, the Worker answers every request it handles with 503. The shortest lengths are in `worker/auth.ts`.
-- Five wrong PINs lock a name for 15 minutes, then 1, 6 and 24 hours in later rounds. A correct PIN starts again from the beginning.
+- Five wrong PINs lock a name for 15 minutes, then 1, 6 and 24 hours in later rounds. After 6 rounds, or 40 wrong PINs across all of a person's trips, a new phone needs a reset. A correct PIN starts again from the beginning.
 - `trip_phone` holds a long random number and nothing else. The database keeps only a keyed hash of it, with the trips that phone may open and who it is on each.
 - Resetting a PIN closes that place on that trip, on every phone. The one-time code lasts 48 hours and allows 10 tries, and works even while the name is locked. Whoever uses it gets a new profile with that one trip. The older profile keeps its PIN and its other trips, so an admin of one trip can never reach another.
 - A PIN alone never makes someone an admin. The phone also needs the key from the `admins` table, which it gets from the owner's link or a one-time link. Removing someone ends it on every device, and adding them again does not bring it back.
@@ -210,7 +210,9 @@ erDiagram
 
 Every column is in `migrations/`, from `0005_trips.sql` on.
 
-- **One site can hold several trips.** The site has no page for making a second one yet.
+- **One site can hold several trips.** `worker/several.ts` lists, starts, copies, archives and deletes them. A trip opens with its group link, or on a phone that is signed in to it, so changing the link (`trips.link_version`) only stops newcomers. `GROUP_CODE` opens the first trip until its link is changed.
+- **Joining the next trip.** A phone signed in to one trip can join another with the same profile. The site only tells that phone who it is signed in as.
+- **Archiving and deleting.** An archived trip refuses every change except signing in, resetting a PIN, opening it again and deleting it. A deleted trip closes at once and is erased 7 days later, with its ticket files, by a daily job (`triggers` in `wrangler.jsonc`) or when someone starts or deletes a trip.
 - **Making and editing a trip.** `buildPlan` in `shared/plan.ts` turns the form into a plan or a list of problems. The browser uses it to show mistakes, and the Worker runs it again before saving. Two admins editing at once cannot overwrite each other: the second is told to reopen the form. A booked place can't be removed, and a currency can't change once amounts are typed in it.
 - **Adding and editing stays.** `buildStay` in `shared/stay.ts` checks the form in the browser and again in the Worker. Links lose their tracking codes, and two links to one place count as the same. Nothing opens the link. `stays.revision` stops two people overwriting each other. `stays.changes` goes up when the price, beds or link change, and a vote remembers the number it was made at. A price is refused if the dates or currency changed while it was being typed.
 - **Every query is limited to one trip.** `openTrip` in `worker/trips.ts` finds the trip from the group link, and every route gets it from there. An id from another trip gets the same answer as one that does not exist. `test/api/isolation.test.ts` checks this with two trips.
@@ -275,6 +277,11 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `GET /api/trip` | Group link | The whole trip, with private details removed as shown above |
 | `POST /api/set-up` | Owner's cookie, on a site with no trip | Make the first trip and become its admin |
 | `POST /api/claim` | Group link | Sign in, set a first PIN, use a reset code, or add a new name. With the owner's cookie, also replace a PIN |
+| `GET /api/trips` | Any phone | The trips this phone is signed in to. Needs the header, with any value |
+| `POST /api/trips/:id/undo-delete` | A phone where they are that trip's admin | Bring back a trip deleted in the last 7 days |
+| `POST /api/new-trip` | Signed in and approved | Start a trip as its admin, with friends and stays from this one |
+| `POST /api/join` | Group link, on a phone signed in to another trip | Join with the profile and PIN they already have |
+| `PUT /api/me/pin` | Signed in | Change their own PIN and sign out their other phones |
 | `POST /api/become-admin` | Signed in, with the owner's cookie | Become an admin |
 | `POST /api/become-admin/accept` | Signed in as the invited person | Use up a one-time admin link |
 | `POST /api/leave` | Group link | Sign out on this device |
@@ -301,6 +308,9 @@ Every route needs a trip's group code in the `X-Trip-Code` header, except openin
 | `PUT /api/organise/dates` | Admin | Change the reply and booking deadlines |
 | `POST /api/organise/admins` | Admin | Make a one-time admin link |
 | `DELETE /api/organise/admins/:id` | Admin | Remove an admin. The last one stays |
+| `POST /api/organise/link` | Admin | Change the group link |
+| `PUT /api/organise/archive` | Admin | Archive the trip, or open it again |
+| `POST /api/organise/delete` | Admin, with the trip's name | Delete the trip |
 | `GET /api/organise/activity` | Admin | The newest 50 lines of what admins changed |
 
 Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when a form box is wrong. Outside the API, `/o/:code` sets the owner's cookie, and `/` and `/t/:code` return the page.
@@ -323,7 +333,7 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | How long phones stay signed in | `PHONE_LASTS` in `worker/phones.ts` |
 | When ticket files are deleted | `ticketsDeletedOn` in `shared/itinerary.ts` |
 | Ticket size and number, note length | `shared/api.ts` |
-| PIN tries, lock times, reset codes, most people | Top of `worker/index.ts` |
+| PIN tries, lock times, reset codes, most people | Top of `worker/index.ts` and `worker/people.ts` |
 | Shortest allowed codes and secret | `MIN_LENGTH` in `worker/auth.ts` |
 | Title before the trip loads | `index.html` |
 | Invitation and reminder messages | `shared/message.ts` |

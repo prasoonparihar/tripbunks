@@ -48,7 +48,7 @@ export async function addTicket(request: Request, env: Env, plan: TripPlan, me: 
 
 /** Which trip a ticket belongs to. Its link opens in a new tab, which can't say. */
 export const tripOfTicket = async (env: Env, id: string): Promise<string | null> =>
-  (await env.DB.prepare('SELECT m.trip_id FROM tickets t JOIN members m ON m.id = t.member_id WHERE t.id = ?').bind(id).first<{ trip_id: string }>())?.trip_id ?? null;
+  (await env.DB.prepare('SELECT m.trip_id FROM tickets t JOIN members m ON m.id = t.member_id JOIN trips ON trips.id = m.trip_id WHERE t.id = ? AND trips.deleted_at IS NULL').bind(id).first<{ trip_id: string }>())?.trip_id ?? null;
 
 export async function openTicket(env: Env, id: string, tripId: string | null, me: string | null, admin: boolean): Promise<Response> {
   const row = await env.DB.prepare('SELECT t.member_id, t.mime FROM tickets t JOIN members m ON m.id = t.member_id WHERE t.id = ? AND m.trip_id = ?').bind(id, tripId).first<{ member_id: string; mime: string }>();
@@ -73,6 +73,12 @@ export async function removeTicket(env: Env, id: string, me: string): Promise<vo
   const gone = await env.DB.prepare('DELETE FROM tickets WHERE id = ? AND member_id = ?').bind(id, me).run();
   if (gone.meta.changes !== 1) throw new Problem(404, 'That ticket is not here any more.');
   await env.TICKETS.delete(key(id));
+}
+
+/** Removes every ticket file on a trip that is about to be erased. */
+export async function removeTripTickets(env: Env, tripId: string): Promise<void> {
+  const { results } = await env.DB.prepare('SELECT t.id FROM tickets t JOIN members m ON m.id = t.member_id WHERE m.trip_id = ?').bind(tripId).all<{ id: string }>();
+  await Promise.all(results.map((r) => env.TICKETS.delete(key(r.id))));
 }
 
 /** Removes every ticket file belonging to someone who is being taken off the list. */

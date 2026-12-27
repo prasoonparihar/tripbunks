@@ -1,6 +1,6 @@
 /** Home: the countdown, what to do next, your own trip and the checklist. */
-import { ArrowRight, Check, Heart, Pencil, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowRight, Check, Heart, Layers, Pencil, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { isFinished, type PersonView, type Prefs, type TripState } from '../../shared/api';
 import { approvedOnly, currentFlight, planFor } from '../../shared/beds';
 import { addDays, firstDay, hasFlights, lastDay, stopFor, ticketsDeletedOn, type TripPlan } from '../../shared/itinerary';
@@ -12,7 +12,7 @@ import { api } from '../lib/api';
 import { CREDITS } from '../lib/credits';
 import { useSave } from '../lib/hooks';
 import { photo, stayPhoto, travelIcons } from '../lib/look';
-import { Avatar, AvatarStack, CityPhoto, Problem, tone } from '../ui';
+import { Avatar, AvatarStack, CityPhoto, Field, Problem, tone } from '../ui';
 import { STEPS, stepNames, type Step } from './Flow';
 
 const today = () => {
@@ -20,7 +20,7 @@ const today = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 
-export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: PersonView; refresh: () => Promise<void>; onEdit: (step: Step) => void }) {
+export function Trip({ trip, me, refresh, onEdit, onTrips }: { trip: TripState; me: PersonView; refresh: () => Promise<void>; onEdit: (step: Step) => void; onTrips: () => void }) {
   const { plan } = trip;
   const group = approvedOnly(trip.people);
   const ready = group.filter(isFinished);
@@ -30,6 +30,9 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
       <header className="hero">
         <CityPhoto picture={plan.stops[plan.stops.length - 1]!.picture} eager />
         <div className="hero-shade" />
+        <button type="button" className="trips-button" onClick={onTrips}>
+          <Layers size={17} aria-hidden="true" /> Your trips
+        </button>
         <div className="hero-text">
           <p className="hero-count">{countdown(today(), firstDay(plan), lastDay(plan))}</p>
           <h1>{plan.name}</h1>
@@ -44,6 +47,11 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
       </header>
 
       <div className="sheet">
+        {trip.archived && (
+          <p className="note" role="status">
+            This trip is archived. You can read everything, but nobody can change it until an admin opens it again.
+          </p>
+        )}
         {!me.approved && (
           <p className="note" role="status">
             An admin hasn't approved you yet. Fill in your details now. You'll see booking details and can vote once they have.
@@ -54,12 +62,12 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
             You're an admin, but not on this device. On the one you used before, open Organise and make a link for yourself under Admins. Another admin can also send you one.
           </p>
         )}
-        <Next trip={trip} me={me} onEdit={onEdit} />
+        {!trip.archived && <Next trip={trip} me={me} onEdit={onEdit} />}
         <div className="columns">
           <section aria-labelledby="mine-title">
             <h2 id="mine-title">Your trip</h2>
             <Itinerary trip={trip} me={me} />
-            <ul className="edit-row" aria-label="Change your details">
+            <ul className="edit-row" hidden={trip.archived} aria-label="Change your details">
               {STEPS.map((s) => (
                 <li key={s}>
                   <button type="button" className="chip-button" onClick={() => onEdit(s)}>
@@ -99,11 +107,43 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
               Not {me.name}?
             </button>
           </p>
+          <ChangePin />
           <p>Only people with the group's link can open this page.{hasFlights(plan) && ` Tickets are deleted on ${longDay(ticketsDeletedOn(plan))}.`}</p>
           <PhotoCredits plan={plan} />
         </footer>
       </div>
     </>
+  );
+}
+
+function ChangePin() {
+  const { saving, problem, save } = useSave(async () => {});
+  const [stage, setStage] = useState<'closed' | 'open' | 'done'>('closed');
+  const [pin, setPin] = useState('');
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (pin.length === 4 && (await save(() => api.changePin(pin)))) setStage('done');
+  };
+  if (stage === 'done') return <p role="status">Your PIN is changed on all your trips. Your other phones are signed out.</p>;
+  if (stage === 'closed') {
+    return (
+      <p>
+        <button type="button" className="text-button" onClick={() => setStage('open')}>
+          Change my PIN
+        </button>
+      </p>
+    );
+  }
+  return (
+    <form className="quote" onSubmit={(e) => void onSubmit(e)}>
+      <Field label="New 4-digit PIN" hint="for all your trips. It signs out your other phones">
+        <input value={pin} inputMode="numeric" maxLength={4} autoComplete="off" onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
+      </Field>
+      <button className="button" disabled={saving || pin.length !== 4}>
+        Save
+      </button>
+      <Problem problem={problem} />
+    </form>
   );
 }
 

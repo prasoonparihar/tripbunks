@@ -15,6 +15,7 @@ import { useSave } from '../lib/hooks';
 import { photo } from '../lib/look';
 import { Avatar, CityChip, Field, Money, Problem, Paid, Segments, Share, tone, usePlan } from '../ui';
 import { Admins, Changes } from './Admins';
+import { FinishTrip, GroupLink } from './FinishTrip';
 import type { Step } from './Flow';
 import { startCounts } from './Stays';
 
@@ -23,7 +24,7 @@ type Refresh = () => Promise<void>;
 const SHARING_TEXT: Record<Sharing, string> = { double: 'Happy to share', 'own-bed': 'Own bed', 'own-room': 'Own room' };
 const missing = (plan: TripPlan, p: PersonView) => Object.entries({ flights: travelWords(plan).stepInText, nights: 'places', prefs: 'room' } as const).filter(([step]) => !p.steps[step as Step]).map(([, text]) => text);
 
-export function Organise({ trip: everyone, refresh, onEdit }: { trip: TripState; refresh: Refresh; onEdit: () => void }) {
+export function Organise({ trip: everyone, refresh, onEdit, onDeleted }: { trip: TripState; refresh: Refresh; onEdit: () => void; onDeleted: () => void }) {
   const trip = { ...everyone, people: approvedOnly(everyone.people) };
   const { plan } = trip;
   const newcomers = everyone.people.filter((p) => !p.approved);
@@ -64,6 +65,8 @@ export function Organise({ trip: everyone, refresh, onEdit }: { trip: TripState;
           </section>
           <Dates trip={trip} refresh={refresh} />
           <Admins trip={trip} refresh={refresh} />
+          {trip.link && !trip.archived && <GroupLink link={trip.link} refresh={refresh} />}
+          <FinishTrip trip={trip} refresh={refresh} onDeleted={onDeleted} />
           <Changes />
         </div>
         <div>
@@ -113,7 +116,7 @@ function Newcomer({ person, refresh }: { person: PersonView; refresh: Refresh })
 
 function Chase({ trip, waiting }: { trip: TripState; waiting: PersonView[] }) {
   const nobodyYet = trip.people.filter((p) => p.claimed && p.id !== trip.me).length === 0;
-  const link = `${location.origin}/t/${groupCode()}`;
+  const link = `${location.origin}/t/${trip.link ?? groupCode()}`;
   const others = waiting.filter((p) => p.id !== trip.me);
   const message = nobodyYet ? inviteMessage(trip.plan, link, trip.replyBy) : reminderMessage(trip.plan, link, trip.replyBy, others.map((p) => p.name));
   if (others.length === 0 && !nobodyYet) return null;

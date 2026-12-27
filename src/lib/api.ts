@@ -1,5 +1,5 @@
 /** Talks to the Worker. */
-import type { Activity, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { Activity, TripCard, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
 import type { PlanInput } from '../../shared/plan';
 import type { StayInput } from '../../shared/stay';
 import type { CityId, VoteValue } from '../../shared/types';
@@ -15,6 +15,13 @@ export function groupCode(): string {
   } catch {
     return inLink ?? ''; // Private browsing can refuse storage. The link still works.
   }
+}
+
+/** Keeps the address up to date after an admin changes the group link, so it still works when it is shared or saved. */
+export function keepLink(link: string | null): void {
+  if (link === null || link === groupCode()) return;
+  history.replaceState(null, '', `/t/${link}${location.hash}`);
+  groupCode();
 }
 
 export class CallError extends Error {
@@ -57,6 +64,13 @@ export const api = {
   /** For whoever opened the owner's link. */
   becomeAdmin: () => ok('POST', '/api/become-admin'),
   acceptAdmin: (code: string) => ok('POST', '/api/become-admin/accept', { code }),
+  trips: () => call<TripCard[]>('GET', '/api/trips'),
+  undoDelete: (id: string) => ok('POST', `/api/trips/${id}/undo-delete`),
+  /** Starts a trip, with friends and stays from the open one. */
+  newTrip: (plan: PlanInput, bring: string[], stays: boolean) => call<{ code: string }>('POST', '/api/new-trip', { plan, bring, stays }),
+  /** Joins as someone already signed in on this phone. */
+  join: (from: string, as: { personId: string } | { name: string } | null) => ok('POST', '/api/join', { from, ...as }),
+  changePin: (pin: string) => ok('PUT', '/api/me/pin', { pin }),
   leave: () => ok('POST', '/api/leave'),
   saveFlights: (flights: { in: FlightBody; out: FlightBody }) => ok('PUT', '/api/me/flights', flights),
   saveNights: (nights: NightsBody) => ok('PUT', '/api/me/nights', nights),
@@ -78,6 +92,9 @@ export const api = {
     resetPin: (personId: string) => call<{ code: string }>('POST', '/api/organise/pin-reset', { personId }),
     remove: (personId: string) => ok('DELETE', `/api/organise/people/${personId}`),
     quote: (stayId: string, quote: number | null) => ok('PUT', `/api/organise/quote/${stayId}`, { quote }),
+    changeLink: () => ok('POST', '/api/organise/link', {}),
+    archive: (archived: boolean) => ok('PUT', '/api/organise/archive', { archived }),
+    deleteTrip: (name: string) => ok('POST', '/api/organise/delete', { name }),
     hideStay: (stayId: string, hidden: boolean) => ok('PUT', `/api/organise/stays/${stayId}`, { hidden }),
     admins: {
       invite: (personId: string) => call<{ code: string }>('POST', '/api/organise/admins', { personId }),

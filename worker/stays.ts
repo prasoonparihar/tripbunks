@@ -37,15 +37,14 @@ function read(body: Partial<Body>, plan: TripPlan, city: CityId): StayDetails {
   return stay;
 }
 
-/** One line for each night, only if the stay was saved with this revision. */
+/** The price of each night, only if the stay was saved with this revision. One statement, because a free account allows few in one request. */
 function saveRates(env: Env, trip: Trip, city: CityId, id: string, revision: string, price: number | null): D1PreparedStatement[] {
   const nights = nightsIn(trip.plan, city);
-  const saved = 'EXISTS (SELECT 1 FROM stays WHERE id = ? AND revision = ?)';
+  const saved = 'EXISTS (SELECT 1 FROM stays WHERE id = ?1 AND revision = ?2)';
+  const rates = price === null ? {} : Object.fromEntries(shareOut(price, nights.length).map((amount, i) => [nights[i]!, amount]));
   return [
-    env.DB.prepare(`DELETE FROM stay_rates WHERE stay_id = ? AND ${saved}`).bind(id, id, revision),
-    ...(price === null ? [] : shareOut(price, nights.length)).map((amount, i) =>
-      env.DB.prepare(`INSERT INTO stay_rates (stay_id, night, amount_minor) SELECT ?, ?, ? WHERE ${saved}`).bind(id, nights[i]!, amount, id, revision),
-    ),
+    env.DB.prepare(`DELETE FROM stay_rates WHERE stay_id = ?1 AND ${saved}`).bind(id, revision),
+    env.DB.prepare(`INSERT INTO stay_rates (stay_id, night, amount_minor) SELECT ?1, key, value FROM json_each(?3) WHERE ${saved}`).bind(id, revision, JSON.stringify(rates)),
   ];
 }
 

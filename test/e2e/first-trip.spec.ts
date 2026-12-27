@@ -105,3 +105,75 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
   await maker.getByRole('button', { name: 'Put back Misty Hill House' }).click();
   await expect(card).toBeVisible();
 });
+
+/** Runs after the test above, on the trip it made. */
+test('a second trip: copied, joined with one tap, given a new link, archived, deleted and brought back', async ({ browser }) => {
+  // The owner's link always leads back in.
+  const maker = await phone(browser, OWNER);
+  await maker.emulateMedia({ reducedMotion: 'reduce' });
+  await maker.getByRole('button', { name: 'Meera', exact: true }).click();
+  await maker.getByLabel(/4-digit PIN/).fill('4444');
+  await maker.getByRole('button', { name: 'Become an admin' }).click();
+  await maker.getByRole('link', { name: 'Trip', exact: true }).click();
+  await maker.getByRole('button', { name: 'Your trips' }).click();
+  await expect(maker.getByRole('link', { name: /Hills/ })).toBeVisible();
+  await noFaults(maker, 'your trips');
+  await maker.getByRole('button', { name: 'Copy this trip' }).click();
+  await expect(maker.getByLabel(/^Place 1/)).toHaveValue('Mysuru');
+  await expect(maker.getByRole('checkbox', { name: 'Zoya' })).toBeChecked();
+  await expect(maker.getByRole('checkbox', { name: /Copy the places to stay/ })).toBeChecked();
+  await noFaults(maker, 'copying a trip');
+  await maker.getByLabel(/^Name/).fill('Hills again');
+  await maker.getByRole('button', { name: 'Make the trip' }).click();
+  await expect(maker.getByLabel('First night')).toBeFocused();
+  await maker.getByLabel('First night').fill('2029-02-09');
+  await maker.getByRole('button', { name: 'Make the trip' }).click();
+  await expect(maker.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+  await expect(maker.getByText('Hills again, 9')).toBeVisible();
+  const secondTrip = new URL(maker.url()).pathname;
+  expect(secondTrip).not.toBe(GROUP);
+
+  // Zoya is signed in on the first trip. The new link needs one tap and no PIN.
+  const friend = await phone(browser, GROUP);
+  await friend.emulateMedia({ reducedMotion: 'reduce' });
+  await friend.getByRole('button', { name: 'Zoya', exact: true }).click();
+  await friend.getByLabel(/4-digit PIN/).fill('5555');
+  await expect(friend.getByRole('button', { name: 'Your trips' })).toBeVisible();
+  await friend.goto(secondTrip);
+  await noFaults(friend, 'joining as yourself');
+  await friend.getByRole('button', { name: 'Join as Zoya' }).click();
+  await expect(friend.getByRole('heading', { name: 'When are you coming?' })).toBeVisible();
+
+  const link = maker.getByRole('region', { name: 'Group link' });
+  await link.getByRole('button', { name: /wrong person/ }).click();
+  await noFaults(maker, 'changing the link');
+  await link.getByRole('button', { name: 'Change the link' }).click();
+  await expect.poll(() => new URL(maker.url()).pathname).not.toBe(secondTrip);
+  const stranger = await phone(browser, secondTrip);
+  await expect(stranger.getByRole('heading', { name: 'You need the group link' })).toBeVisible();
+  await friend.reload();
+  await expect.poll(() => new URL(friend.url()).pathname).toBe(new URL(maker.url()).pathname);
+
+  const finish = maker.getByRole('region', { name: 'When the trip is over' });
+  await finish.getByRole('button', { name: 'Archive the trip' }).click();
+  await expect(maker.getByRole('heading', { name: 'This trip is archived' })).toBeVisible();
+  await friend.goto(`${new URL(maker.url()).pathname}#trip`);
+  await friend.reload();
+  await expect(friend.getByText('This trip is archived.')).toBeVisible();
+  await noFaults(friend, 'an archived trip');
+
+  await maker.getByRole('button', { name: 'Delete the trip' }).click();
+  const erase = maker.getByRole('form', { name: 'Delete the trip' });
+  await erase.getByLabel(/^Type/).fill('Hills');
+  await erase.getByRole('button', { name: 'Delete the trip' }).click();
+  await expect(erase.getByRole('alert')).toContainText("isn't the trip's name");
+  await noFaults(maker, 'deleting a trip');
+  await erase.getByLabel(/^Type/).fill('Hills again');
+  await erase.getByRole('button', { name: 'Delete the trip' }).click();
+  await expect(maker.getByRole('heading', { name: 'Deleted' })).toBeVisible();
+  await noFaults(maker, 'a deleted trip');
+  await friend.reload();
+  await expect(friend.getByRole('link', { name: /Open Hills/ })).toBeVisible();
+  await maker.getByRole('button', { name: 'Undo deleting Hills again' }).click();
+  await expect(maker.getByRole('link', { name: /Hills again/ })).toBeVisible();
+});

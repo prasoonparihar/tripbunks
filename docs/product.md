@@ -12,7 +12,7 @@ What the evidence says:
 
 ## Who it is for
 
-- Friends or family taking one trip together, up to 20 people.
+- Friends or family taking trips together, up to 20 people on each.
 - Groups who arrive and leave on different days, so the number of beds changes each night.
 - One or more organisers who want the facts in one place and the chatting left in the chat.
 - Someone in the group who is happy to host a small site on Cloudflare. Each group runs its own copy, and the project's maintainers never see its data.
@@ -26,11 +26,12 @@ It is not for travel agents, public events or solo travel diaries.
 - It works out the beds needed each night from everyone's flights and answers.
 - Anyone approved can add a place to stay from a link, and everyone votes. A vote is flagged if the price or beds change afterwards.
 - Whoever sets up the trip is the first admin. Admins add and remove each other with one-time links, and can see who changed what.
+- One site holds several trips. Anyone approved can start or copy one, and friends join with the PIN they already have.
 - An admin approves anyone who adds their own name.
 - It splits each night's cost between the people there that night, to the smallest coin.
 - Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
 
-**Current limit:** a site holds one trip, and putting it online needs some commands.
+**Current limit:** putting a site online needs some commands.
 
 ## How it compares
 

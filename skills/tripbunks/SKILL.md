@@ -16,7 +16,7 @@ Suggest something else when:
 - Everyone arrives and leaves together: a chat and a spreadsheet are enough.
 - Nobody in the group can have a Cloudflare account: this can't be put online without one.
 
-Say these limits before starting: one trip per site, and details of places to stay are typed in by hand, because the site never opens booking links.
+Say these limits before starting: details of places to stay are typed in by hand, because the site never opens booking links, and one site holds up to 10 open trips.
 
 ## Try it
 ```sh

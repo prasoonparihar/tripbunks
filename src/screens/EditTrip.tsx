@@ -85,6 +85,65 @@ export function MakeTrip({ refresh }: { refresh: Refresh }) {
   );
 }
 
+/** Another trip on the same site. Copying keeps the places and lists, never anyone's answers. */
+export function NewTrip({ trip, copy, onClose }: { trip: TripState; copy: boolean; onClose: () => void }) {
+  const [from] = useState(trip);
+  const first: PlanInput = copy ? { ...toInput(from.plan), start: '', together: null } : { ...EMPTY_PLAN, priceCurrency: from.plan.priceCurrency, payCurrency: from.plan.payCurrency };
+  const { input, change, built, errors, tried, form, submit, saving, problem } = useTripForm(first, null, async () => {});
+  const others = approvedOnly(from.people).filter((p) => p.id !== from.me);
+  const [bring, setBring] = useState<ReadonlySet<string>>(new Set(copy ? others.map((p) => p.id) : []));
+  const [stays, setStays] = useState(copy && from.stays.length > 0);
+  const send = async () => {
+    const { code } = await api.newTrip(input, [...bring], stays);
+    location.assign(`/t/${code}#organise`);
+  };
+  return (
+    <main className="page trip-form">
+      <button type="button" className="round-button" aria-label="Close without saving" onClick={onClose}>
+        <X size={22} />
+      </button>
+      <h1>{copy ? `Copy ${from.plan.name}` : 'Start a new trip'}</h1>
+      <p className="lead">You'll be its admin, and it has its own link.</p>
+      <form
+        ref={form}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(true, send);
+        }}
+      >
+        <TripForm input={input} onChange={change} errors={errors} booked={new Set()} />
+        {others.length > 0 && (
+          <section className="card" aria-labelledby="bring-title">
+            <h2 id="bring-title">Who's coming?</h2>
+            <p className="hint">They join from the new link without a new PIN or approval. They fill in their own details again.</p>
+            {others.map((p) => (
+              <label key={p.id} className="tick">
+                <input
+                  type="checkbox"
+                  checked={bring.has(p.id)}
+                  onChange={(e) => setBring(new Set(e.target.checked ? [...bring, p.id] : [...bring].filter((id) => id !== p.id)))}
+                />
+                <span>{p.name}</span>
+              </label>
+            ))}
+          </section>
+        )}
+        {copy && from.stays.length > 0 && (
+          <section className="card">
+            <label className="tick">
+              <input type="checkbox" checked={stays} onChange={(e) => setStays(e.target.checked)} />
+              <span>Copy the places to stay, without their prices and votes</span>
+            </label>
+          </section>
+        )}
+        <Foot label="Make the trip" saving={saving} wrong={tried && built.fields !== null} />
+        <Problem problem={problem} />
+      </form>
+    </main>
+  );
+}
+
 export function EditTrip({ trip, refresh, onClose }: { trip: TripState; refresh: Refresh; onClose: () => void }) {
   // The trip as it was when the form opened, so another admin's change is noticed rather than overwritten.
   const [opened] = useState(trip);

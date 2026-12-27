@@ -218,7 +218,11 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM old_people WHERE id =
 
 This deletes their answers too. Their ticket files stay in KV until they expire, so ask them to remove their tickets on the site first.
 
-## After the trip: delete everything (not tested)
+## After the trip
+
+To finish with one trip, open Organise, then "When the trip is over". You can archive it, or delete it with 7 days to undo that. The daily clean-up job runs only on the Worker. On Pages, a deleted trip is erased the next time someone starts or deletes a trip.
+
+## Delete the whole site (not tested)
 
 Ticket files expire by themselves. Names, flights, notes and votes do not. This cannot be undone, so save anything you need first:
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { TripState } from '../../shared/api';
-import { CallError, api } from './api';
+import { CallError, api, keepLink } from './api';
 
 function useMedia(query: string): boolean {
   const subscribe = useCallback(
@@ -37,6 +37,7 @@ export function useTrip(): TripStore {
     try {
       const next = await api.trip();
       if (mine !== newest.current) return; // a later request has already answered
+      keepLink(next.link);
       setTrip((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
       setProblem(null);
     } catch (error) {

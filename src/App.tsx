@@ -1,22 +1,24 @@
 import { BedDouble, CalendarDays, Palmtree, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { isFinished } from '../shared/api';
+import { isFinished, type TripCard } from '../shared/api';
 import { firstDay, lastDay } from '../shared/itinerary';
 import type { CityId } from '../shared/types';
 import { dateRange } from '../shared/words';
+import { api } from './lib/api';
 import { useTrip } from './lib/hooks';
 import { ANY_PICTURE } from './lib/look';
 import { BecomeAdmin } from './screens/BecomeAdmin';
 import { Cover } from './screens/Cover';
 import { Done } from './screens/Done';
 import { EditStay } from './screens/EditStay';
-import { EditTrip, MakeTrip } from './screens/EditTrip';
+import { EditTrip, MakeTrip, NewTrip } from './screens/EditTrip';
 import { Flow, STEPS, type Step } from './screens/Flow';
 import { Organise } from './screens/Organise';
 import { Stays } from './screens/Stays';
 import { Trip } from './screens/Trip';
 import { WhosWhere } from './screens/WhosWhere';
+import { YourTrips } from './screens/YourTrips';
 import { CityPhoto, FacesOf } from './ui';
 
 const TABS = [
@@ -45,7 +47,29 @@ function blend(change: () => void): void {
   blending.finished.catch(cutShort);
 }
 
-type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | { kind: 'done' } | { kind: 'edit' } | { kind: 'stay'; city: CityId; stayId: string | null };
+type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | { kind: 'done' } | { kind: 'edit' } | { kind: 'trips' } | { kind: 'new-trip'; copy: boolean } | { kind: 'stay'; city: CityId; stayId: string | null };
+
+/** For a phone that opened a wrong or old link, but is signed in to other trips. */
+function OtherTrips() {
+  const [trips, setTrips] = useState<TripCard[]>([]);
+  useEffect(() => {
+    // Only a shortcut. The message above already says what went wrong.
+    api.trips().then(setTrips, (error: unknown) => console.warn('Could not list trips', error));
+  }, []);
+  return (
+    <ul className="name-pills">
+      {trips
+        .filter((t) => t.erasedAt === null)
+        .map((t) => (
+          <li key={t.id}>
+            <a className="button button-light" href={`/t/${t.code}`}>
+              Open {t.name}
+            </a>
+          </li>
+        ))}
+    </ul>
+  );
+}
 
 export function App() {
   const { trip, problem, refresh } = useTrip();
@@ -76,15 +100,17 @@ export function App() {
   if (myId !== seen) {
     // Someone has just signed in or out: start them in the right place.
     setSeen(myId);
-    const undone = me && !isFinished(me) ? STEPS.find((s) => !me.steps[s]) : undefined;
+    const undone = me && !trip?.archived && !isFinished(me) ? STEPS.find((s) => !me.steps[s]) : undefined;
     setViewNow(undone && location.hash === '' ? { kind: 'flow', step: undone, single: false } : { kind: 'tabs' });
   }
 
   // Once the form is open it stays open, even if the connection drops for a moment.
   const [making, setMaking] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   if (!making && !trip && problem?.fields.setUp) setMaking(true);
 
   if (!trip && making) return <MakeTrip refresh={refresh} />;
+  if (deleted) return <YourTrips openId={null} onClose={null} onNew={null} />;
   if (!trip) {
     const needsLink = problem?.status === 401;
     return (
@@ -96,6 +122,7 @@ export function App() {
             <div className="glass">
               <h2>{needsLink ? 'You need the group link' : "This didn't load"}</h2>
               <p className="glass-text">{problem.message}</p>
+              {needsLink && <OtherTrips />}
               {!needsLink && (
                 <button type="button" className="button button-light" onClick={() => void refresh()}>
                   Try again
@@ -142,6 +169,8 @@ export function App() {
     );
   }
   if (view?.kind === 'edit' && trip.admin) return <EditTrip trip={trip} refresh={refresh} onClose={() => setView({ kind: 'tabs' })} />;
+  if (view?.kind === 'trips') return <YourTrips openId={trip.id} onClose={() => setView({ kind: 'tabs' })} onNew={me.approved ? (copy) => setView({ kind: 'new-trip', copy }) : null} />;
+  if (view?.kind === 'new-trip') return <NewTrip trip={trip} copy={view.copy} onClose={() => setView({ kind: 'trips' })} />;
   if (view?.kind === 'stay') {
     return (
       <EditStay
@@ -187,10 +216,10 @@ export function App() {
         </p>
       )}
       <main>
-        {open === 'trip' && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} />}
+        {open === 'trip' && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} onTrips={() => setView({ kind: 'trips' })} />}
         {open === 'whos-where' && <WhosWhere trip={trip} />}
         {open === 'stays' && <Stays key={location.hash} trip={trip} me={me} refresh={refresh} onEdit={(city, stayId) => setView({ kind: 'stay', city, stayId })} />}
-        {open === 'organise' && <Organise trip={trip} refresh={refresh} onEdit={() => setView({ kind: 'edit' })} />}
+        {open === 'organise' && <Organise trip={trip} refresh={refresh} onEdit={() => setView({ kind: 'edit' })} onDeleted={() => setDeleted(true)} />}
       </main>
     </FacesOf>
   );
