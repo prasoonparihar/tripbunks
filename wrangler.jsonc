@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "group-trip-planner",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/", "/api/*", "/o/*", "/t/*"]
+  },
+  // The ids are placeholders. The Deploy to Cloudflare button fills in your own, or you can paste them here.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "group-trip-planner", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [{ "binding": "TICKETS", "id": "00000000000000000000000000000000" }],
+  // The site also needs the secrets in .env.example. Until they are set it answers every request with a 503.
+  // Request logs stay off: addresses contain the group's private code.
+  "observability": { "enabled": false }
+}

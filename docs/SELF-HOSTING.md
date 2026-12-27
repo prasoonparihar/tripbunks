@@ -1,0 +1,221 @@
+# Host it yourself
+
+This guide takes you from a new Cloudflare account to a private site for your group.
+
+Your copy belongs to you. The answers and tickets are stored in your Cloudflare account, and this project's maintainers have no access to them. That also makes you responsible for them: keep the account safe, and [delete everything](#after-the-trip-delete-everything-not-tested) after the trip.
+
+<!-- DEPLOY BUTTON: reserved for a "Deploy to Cloudflare" button. Not available yet. Add it only after it has been tested from a new account. -->
+
+**What has been tested.** The local steps were run on a Mac with Node 24 and npm 11. Steps marked **(not tested)** need a real Cloudflare account. They were written from the code, Wrangler's help and Cloudflare's documentation, but not run for this guide.
+
+Before you start:
+
+- The cities and dates are set in code. If your trip is not Bangkok, Pattaya and Phuket on 13 to 19 October 2027, change the code first. See [where to change what](ARCHITECTURE.md#where-to-change-what).
+- Read [SECURITY.md](../SECURITY.md). You will be holding other people's travel details.
+- Your copy will contain real names and database ids. Keep it on your computer or in a private repository. Do not push it to a public fork.
+
+## On your computer, or online?
+
+| | On your computer | Online, in your Cloudflare account |
+| --- | --- | --- |
+| Good for | Trying it, changing the code, checking your own people and stays | The real trip |
+| Who can open it | Only you, on that computer | Anyone you send the link to, on any phone |
+| Address | `http://localhost:5199/…` | `https://NAME.YOUR-ACCOUNT.workers.dev/…` |
+| Where the data is | The `.wrangler` folder in the project | D1 and KV in your account |
+| When it works | While `npm start` is running | All the time |
+| Cloudflare account | Not needed | Needed, for the host only |
+
+The two are separate. Answers you type locally do not move to the live site. This guide does not cover opening your own computer to the internet.
+
+Friends never need an app or an account. They open the link in a browser and choose a PIN.
+
+## Who can see the data
+
+| Who | What they can see |
+| --- | --- |
+| Someone with the group link | Names, travel dates and times, nights, stays and votes |
+| Someone signed in and approved | The above, booking details, and their own flight numbers, note and tickets |
+| Anyone with the organiser link | Everything on the site, including all tickets |
+| Whoever controls the Cloudflare account | Everything stored, except the PINs themselves, which are kept as a keyed hash |
+| This project's maintainers | Nothing |
+
+Cloudflare stores the data for you, so its own terms apply. The only other service the site's server contacts is `api.frankfurter.dev`, for the exchange rate. That request contains no trip details.
+
+## What it costs
+
+A small group should fit in Cloudflare's free plan. These were the limits in Cloudflare's documentation on 27 December 2026. Check the links, because they change.
+
+| Service | Free plan | Source |
+| --- | --- | --- |
+| Worker requests | 100,000 a day, 10 ms of CPU time each | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| D1 | 5 million rows read and 100,000 written a day, 500 MB per database, 5 GB in all | [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) |
+| KV | 100,000 reads, 1,000 writes and 1,000 deletes a day, 1 GB stored | [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) |
+
+Each open page asks for the trip every 20 seconds, which is 180 requests an hour. Requests for scripts and photos do not count.
+
+## 1. Get it running on your computer
+
+Follow the [quick start](../README.md#quick-start) until the demo works. Then sign in to Cloudflare **(not tested)**:
+
+1. Create a free account at <https://dash.cloudflare.com/sign-up> and confirm your email address.
+2. Run `npx wrangler login` and approve it in the browser.
+
+Run every command below from the project folder.
+
+## 2. Create the database and the ticket store (not tested)
+
+```sh
+npx wrangler d1 create group-trip-planner
+npx wrangler kv namespace create TICKETS
+```
+
+Each command prints an id. If Wrangler offers to edit the configuration for you, say no.
+
+## 3. Put the ids in place
+
+In `wrangler.jsonc`, replace the two ids made of zeros:
+
+| Setting | With |
+| --- | --- |
+| `database_id` | The id from `d1 create` |
+| `id` under `kv_namespaces` | The id from `kv namespace create` |
+
+If you gave the database another name, change `database_name` too. Change `name` if you want a different address. It becomes `https://NAME.YOUR-ACCOUNT.workers.dev`.
+
+## 4. Set the dates that end access
+
+Check these two values, even if you keep the sample cities:
+
+- `SESSION_ENDS` in `worker/auth.ts`: when sign-ins end. After this date, nobody can stay signed in.
+- `TICKETS_EXPIRE` in `worker/tickets.ts`: when stored tickets are deleted. The footer in `src/screens/Trip.tsx` repeats this date as text.
+
+## 5. Add your own people and stays
+
+Edit `seed/trip.json` **before** you load the live database. Otherwise the demo people will be in it.
+
+| Field | What to put there |
+| --- | --- |
+| `replyBy`, `bookBy` | Deadlines. The organiser can change them later on the site. |
+| `rate` | Rupees per baht in ten-thousandths (2.7394 is `27394`), and its date. It is refreshed after the first visit. |
+| `people[].id` | A short, unique id in lower-case letters. Do not use a full stop, because it breaks sign-in. |
+| `people[].name` | The name everyone sees, 24 characters at most. |
+| `people[].land`, `leave` | The flight date and local time you expect. Use `null` for an unknown time. |
+| `people[].ticket` | Optional confirmed flights. Leave it out if you want people to confirm for themselves. |
+| `stops` | The number of beds to plan for in each city. Keep all three cities. |
+| `stays` | Your options. `baht` is the listed price per night by date. Use `{}` if you do not know it. |
+
+People can also add themselves on the site, so the list does not have to be complete. You then approve them in the Organise tab. Someone from this file can be taken off a city on the site, but not removed. That needs a [database command](#remove-someone-who-was-in-the-seed-file).
+
+Check the result locally. This deletes only the local database:
+
+```sh
+rm -rf .wrangler/state
+npm run db:local
+npm run dev
+```
+
+The seed only fills an empty database. Once there are people in it, running the seed again changes nothing, so later edits to `seed/trip.json` do not reach the site. Get the file right before your first deploy.
+
+## 6. Deploy (not tested)
+
+```sh
+npm run check
+npm test
+npm run deploy
+```
+
+The last command builds the site, sets up the live database, loads `seed/trip.json` if the database is empty, and publishes the Worker. The site stays closed until you set the secrets in the next step.
+
+## 7. Set the three secrets (not tested)
+
+| Secret | What it is |
+| --- | --- |
+| `GROUP_CODE` | The secret part of the link you send to the group |
+| `ORGANISER_CODE` | The secret part of your own link |
+| `SESSION_SECRET` | Signs the cookies and protects the PINs. Nobody types it. |
+
+Run this three times to make three different values. Save them in a password manager:
+
+```sh
+openssl rand -hex 32
+```
+
+Then store each one. Wrangler asks for the value, so it does not end up in your shell history:
+
+```sh
+npx wrangler secret put GROUP_CODE
+npx wrangler secret put ORGANISER_CODE
+npx wrangler secret put SESSION_SECRET
+```
+
+Do not reuse the values from `.dev.vars`. If the site says "This site is not set up yet", a secret is missing, still an example value, or too short: the codes need at least 12 characters and `SESSION_SECRET` needs 24.
+
+## 8. Check it, then send the link
+
+1. Open `https://NAME.YOUR-ACCOUNT.workers.dev`. In a private window it should say you need the group link.
+2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. You should see the Organise tab. Keep this link to yourself.
+3. Open `https://NAME.YOUR-ACCOUNT.workers.dev/t/GROUP_CODE` in a private window. You should see the names, but no Organise tab.
+4. Pick your own name and set your PIN first, so nobody else can take it.
+5. In the Organise tab, copy the invitation or send it by WhatsApp to a private group chat. It contains the group link.
+
+Ask people to set their PIN soon. Until they do, anyone with the link can take their name.
+
+## Cloudflare Pages instead (optional)
+
+The same site can run as a Pages project, with a `pages.dev` address. Put the ids in `pages/wrangler.jsonc` as well, and use `npm run deploy:pages`. Create the project first, and set the secrets with `npx wrangler pages secret put NAME --project-name PROJECT`. With Wrangler 4.177, `npx wrangler pages project create` made a Worker unless `--force` was added, so check in the dashboard that you got a Pages project. For a new site, the Worker above is simpler.
+
+## Update (not tested)
+
+Make a [backup](#back-up-not-tested) first. Then get the new code, keeping your own changes, and run:
+
+```sh
+npm ci
+npm run check
+npm test
+npm run deploy
+```
+
+`npm run deploy` also applies new database changes. To change a link code, run its `secret put` command again. A new `GROUP_CODE` stops the old link. A new `ORGANISER_CODE` also signs out every organiser. A new `SESSION_SECRET` signs out everyone and makes every PIN stop working, so you would have to reset them all.
+
+## Back up (not tested)
+
+```sh
+npx wrangler d1 export DB --remote --output backup.sql
+```
+
+The file holds everyone's names, flights and notes. Store it somewhere private, and never commit it. Git ignores `.sql` files outside `migrations/`.
+
+This does not include ticket files. Ask people to keep their originals.
+
+D1 can also go back in time. The free plan covers the last 7 days ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Restoring overwrites the live database:
+
+```sh
+npx wrangler d1 time-travel info DB
+npx wrangler d1 time-travel restore DB --timestamp=2027-10-01T09:00:00+00:00
+```
+
+## Remove someone who was in the seed file
+
+First remove them from `seed/trip.json`, so they do not come back. Then run **(not tested)**:
+
+```sh
+npx wrangler d1 execute DB --remote --command "DELETE FROM people WHERE id = 'their-id'"
+```
+
+This deletes their answers too. Their ticket files stay in KV until they expire, so ask them to remove their tickets on the site first.
+
+## After the trip: delete everything (not tested)
+
+Ticket files expire by themselves. Names, flights, notes and votes do not. This cannot be undone, so save anything you need first:
+
+```sh
+npx wrangler delete
+npx wrangler d1 delete group-trip-planner
+npx wrangler kv namespace delete --namespace-id YOUR_KV_NAMESPACE_ID
+```
+
+Use the real namespace id in the last command. Then:
+
+1. Check in the dashboard that the Pages project, the D1 database and the KV namespace are gone.
+2. Delete any `backup.sql` files, and your copy of `seed/trip.json` with real names.
+3. Delete `.dev.vars` and the `.wrangler` folder.

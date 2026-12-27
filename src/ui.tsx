@@ -1,0 +1,177 @@
+/** Building blocks shared by every screen. */
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import type { PersonView } from '../shared/api';
+import { stopFor } from '../shared/itinerary';
+import { formatBaht, formatRupees, toPaise, toSatang, type Rate } from '../shared/money';
+import type { CityId } from '../shared/types';
+import { initialsFor } from '../shared/words';
+import type { CallError } from './lib/api';
+import { TINTS, photo } from './lib/look';
+
+export const cityName = (city: CityId): string => stopFor(city).name;
+
+// ---------- People ----------
+
+interface Face {
+  name: string;
+  initials: string;
+  tint: string;
+}
+const Faces = createContext<ReadonlyMap<string, Face>>(new Map());
+
+export function FacesOf({ people, children }: { people: PersonView[]; children: ReactNode }) {
+  const names = people.map((p) => `${p.id}|${p.name}`).join();
+  const faces = useMemo(() => {
+    const initials = initialsFor(people.map((p) => p.name));
+    return new Map(people.map((p, i) => [p.id, { name: p.name, initials: initials[i]!, tint: TINTS[i % TINTS.length]! }]));
+    // Only the names matter here, and the list is rebuilt on every refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names]);
+  return <Faces value={faces}>{children}</Faces>;
+}
+
+export function Avatar({ id, size = 36, ready }: { id: string; size?: number; ready?: boolean }) {
+  const face = useContext(Faces).get(id);
+  if (!face) return null;
+  return (
+    <span
+      className={`avatar${ready === undefined ? '' : ready ? ' is-ready' : ' is-waiting'}`}
+      style={{ background: face.tint, width: size, height: size, fontSize: size * 0.38 }}
+      aria-hidden="true"
+    >
+      {face.initials}
+    </span>
+  );
+}
+
+export function AvatarStack({ ids, size = 32, max = 8 }: { ids: string[]; size?: number; max?: number }) {
+  const shown = ids.length > max ? ids.slice(0, max - 1) : ids;
+  return (
+    <span className="stack" aria-hidden="true">
+      {shown.map((id) => (
+        <Avatar key={id} id={id} size={size} />
+      ))}
+      {ids.length > shown.length && (
+        <span className="avatar avatar-more" style={{ width: size, height: size, fontSize: size * 0.36 }}>
+          +{ids.length - shown.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// ---------- Text ----------
+
+/** Baht first, rupees beside it, always together. */
+export function Money({ satang, rate }: { satang: number; rate: Rate }) {
+  return (
+    <span className="money">
+      {formatBaht(satang)} <span className="rupees">{formatRupees(toPaise(satang, rate))}</span>
+    </span>
+  );
+}
+
+/** For money that was paid in rupees: the exact rupees first, then roughly what that is in baht. */
+export function Rupees({ paise, rate }: { paise: number; rate: Rate }) {
+  return (
+    <span className="money">
+      {formatRupees(paise)} <span className="rupees">{formatBaht(toSatang(paise, rate))}</span>
+    </span>
+  );
+}
+
+export function CityChip({ city }: { city: CityId }) {
+  return (
+    <span className="city-chip" data-city={city}>
+      {cityName(city)}
+    </span>
+  );
+}
+
+export function Problem({ problem }: { problem: CallError | null }) {
+  return problem ? (
+    <p className="problem" role="alert">
+      {problem.message}
+    </p>
+  ) : null;
+}
+
+/** A photo that suits the screen: tall on phones, wide on desktops. Decorative, so hidden from screen readers. */
+export function CityPhoto({ city, className, eager = false }: { city: CityId; className?: string; eager?: boolean }) {
+  return (
+    <picture className={className}>
+      <source media="(min-width: 900px)" srcSet={photo(city, 'wide')} />
+      <img src={photo(city, 'tall')} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" fetchPriority={eager ? 'high' : 'auto'} />
+    </picture>
+  );
+}
+
+// ---------- Controls ----------
+
+export interface Option<T extends string> {
+  value: T;
+  label: string;
+}
+
+/** A row where one option is chosen. Real radio buttons underneath, so keyboards and screen readers just work. */
+export function Segments<T extends string>({ label, name, value, options, onChange, disabled = false }: {
+  label: string;
+  name: string;
+  value: T | null;
+  options: readonly Option<T>[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="segments" disabled={disabled}>
+      <legend className="sr-only">{label}</legend>
+      {options.map((o) => (
+        <label key={o.value}>
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | undefined; children: ReactNode }) {
+  return (
+    <label className={error ? 'field has-error' : 'field'}>
+      <span className="field-label">
+        {label}
+        {hint && <small> {hint}</small>}
+      </span>
+      {children}
+      {error && (
+        <span className="field-error" role="alert">
+          {error}
+        </span>
+      )}
+    </label>
+  );
+}
+
+/** Four boxes that are really one input, so paste, delete and autofill behave. */
+export function PinInput({ value, onChange, label, inputRef }: { value: string; onChange: (pin: string) => void; label: string; inputRef: React.RefObject<HTMLInputElement | null> }) {
+  return (
+    <span className="pin">
+      <input
+        ref={inputRef}
+        aria-label={label}
+        inputMode="numeric"
+        pattern="[0-9]{4}"
+        maxLength={4}
+        autoComplete="off"
+        autoFocus
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
+      />
+      {[0, 1, 2, 3].map((i) => (
+        <span key={i} className={i === Math.min(value.length, 3) ? 'pin-box is-next' : 'pin-box'} aria-hidden="true">
+          {value[i] ?? ''}
+        </span>
+      ))}
+    </span>
+  );
+}

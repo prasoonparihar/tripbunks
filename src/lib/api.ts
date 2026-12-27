@@ -1,0 +1,71 @@
+/** Talks to the Worker. */
+import type { ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { CityId, VoteValue } from '../../shared/types';
+
+const CODE_KEY = 'trip-code';
+
+/** The group's code, from the link or remembered from last time. */
+export function groupCode(): string {
+  const inLink = /^\/t\/([^/]+)/.exec(location.pathname)?.[1];
+  try {
+    if (inLink) localStorage.setItem(CODE_KEY, inLink);
+    return inLink ?? localStorage.getItem(CODE_KEY) ?? '';
+  } catch {
+    return inLink ?? ''; // Private browsing can refuse storage. The link still works.
+  }
+}
+
+export class CallError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isFile = body instanceof Blob;
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: { 'X-Trip-Code': groupCode(), ...(body === undefined || isFile ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: isFile ? body : JSON.stringify(body) }),
+    });
+  } catch {
+    throw new CallError(0, "You're offline, so that wasn't saved. Try again when you're connected.");
+  }
+  const reply: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const problem = reply as ApiProblem | null;
+    throw new CallError(response.status, problem?.error ?? 'Something went wrong. Try again in a moment.', problem?.fields);
+  }
+  return reply as T;
+}
+
+const ok = (method: string, path: string, body?: unknown): Promise<void> => call(method, path, body);
+
+export const api = {
+  trip: () => call<TripState>('GET', '/api/trip'),
+  claim: (who: { personId: string; code?: string } | { name: string }, pin: string) => ok('POST', '/api/claim', { ...who, pin }),
+  leave: () => ok('POST', '/api/leave'),
+  saveFlights: (flights: { in: FlightBody; out: FlightBody }) => ok('PUT', '/api/me/flights', flights),
+  saveNights: (nights: NightsBody) => ok('PUT', '/api/me/nights', nights),
+  savePrefs: (prefs: Prefs) => ok('PUT', '/api/me/prefs', prefs),
+  vote: (stayId: string, value: VoteValue | null) => ok('PUT', '/api/me/vote', { stayId, value }),
+  addTicket: (file: Blob) => call<{ id: string }>('POST', '/api/tickets', file),
+  removeTicket: (id: string) => ok('DELETE', `/api/tickets/${id}`),
+  organise: {
+    stop: (city: CityId, change: Partial<{ startCount: number; bookedBy: string | null; chosenStayId: string | null; bookedCount: number | null }>) =>
+      ok('PUT', `/api/organise/stops/${city}`, change),
+    booking: (city: CityId, booking: Booking) => ok('PUT', `/api/organise/booking/${city}`, booking),
+    going: (personId: string, city: CityId, going: boolean) => ok('PUT', '/api/organise/going', { personId, city, going }),
+    approve: (personId: string) => ok('POST', '/api/organise/approve', { personId }),
+    resetPin: (personId: string) => call<{ code: string }>('POST', '/api/organise/pin-reset', { personId }),
+    remove: (personId: string) => ok('DELETE', `/api/organise/people/${personId}`),
+    quote: (stayId: string, quote: number | null) => ok('PUT', `/api/organise/quote/${stayId}`, { quote }),
+    dates: (replyBy: string, bookBy: string) => ok('PUT', '/api/organise/dates', { replyBy, bookBy }),
+  },
+};

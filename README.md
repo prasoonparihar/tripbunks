@@ -1,0 +1,129 @@
+# Group trip planner
+
+Group trip planner is a private website for one group trip: friends confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
+
+<!-- Screenshots go here: the cover, the flights step, "Who's where", a stay card and the Organise tab. -->
+
+**You run it yourself.** Each group puts its own copy in its own Cloudflare account. There is no shared website to sign up to, and the people who maintain this project never receive or store your data.
+
+<!-- DEPLOY BUTTON: reserved for a "Deploy to Cloudflare" button. Not available yet. Add it only after it has been tested from a new account. -->
+
+## Common questions
+
+**Is it ready to use?** For the sample trip, the features below work today. For any other trip, someone has to edit the code first. The cities, dates and several rules are fixed to Bangkok, Pattaya and Phuket, 13 to 19 October 2027. People, stays and prices come from one file, `seed/trip.json`. See [Limits](#limits). Setup is done by typing commands, so at least one person should be comfortable with that.
+
+**Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. The organiser sees everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
+
+**What does it cost?** The software is free. A small group should fit in Cloudflare's free plan, which includes [100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/limits/), [5 GB of D1 storage](https://developers.cloudflare.com/d1/platform/pricing/) and [1 GB of KV storage](https://developers.cloudflare.com/kv/platform/pricing/). The [self-hosting guide](docs/SELF-HOSTING.md#what-it-costs) lists the other limits, checked on 27 December 2026.
+
+**Can I run it only on my own computer?** Yes, to try it or to change the code. The answers then stay on your computer, but `localhost` links open only there. For a link that works on your friends' phones, put your copy online with the [self-hosting guide](docs/SELF-HOSTING.md).
+
+**Do my friends need an app or an account?** No. They open the link in a phone browser, pick their name and choose a 4-digit PIN. Only the person who hosts the site needs a Cloudflare account.
+
+## What it does
+
+**For everyone on the trip**
+
+- Open the group's link, pick your name (or add yourself for the organiser to approve) and set a 4-digit PIN.
+- Add a ticket as a PDF or a screenshot. Your browser reads the flight details and fills in the form for you to check. You can also type them.
+- Confirm which cities or nights you are joining. The first answer is worked out from your flights.
+- Say how you like to sleep, and leave a note that only the organiser sees.
+- See who lands, leaves and sleeps where, day by day.
+- Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me".
+- Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
+- Tick off a short checklist: passport, visa, the flight to Phuket and the Thai arrival card.
+
+**For the organiser**
+
+- See who has not finished, with a message ready to copy or send on WhatsApp.
+- See beds needed per night: confirmed, not sure and no reply yet.
+- Choose a stay, type in real quotes, mark it as booked and add the booking details.
+- See what each person owes. Amounts are shown in baht and rupees.
+- Open everyone's tickets, approve or remove people who added themselves, take someone off a city, reset a PIN and change the deadlines.
+
+The site does not book anything, take payments or send messages.
+
+## How it works
+
+One Cloudflare Worker serves the page and a small JSON API. Answers are stored in D1 (Cloudflare's SQLite database). Ticket files are stored in KV (its key-value store). The rules for beds, costs and votes are plain TypeScript functions in `shared/`, used by both the browser and the Worker.
+
+```mermaid
+flowchart LR
+  phone["Phone or laptop<br/>React site, reads tickets"] -->|"page and API"| worker["Cloudflare Worker<br/>worker/"]
+  worker -->|"answers"| d1[("D1 database")]
+  worker -->|"ticket files"| kv[("KV store")]
+  worker -->|"baht to rupee rate"| fx["frankfurter.dev"]
+```
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the full picture: access, tickets, tables, API routes and where to change what.
+
+## Quick start
+
+You need Node 22.19 or later in the 22 line, or Node 24, and npm 11 or later. You do not need a Cloudflare account to run it locally.
+
+```sh
+git clone https://github.com/prasoonparihar/group-trip-planner.git
+cd group-trip-planner
+npm install -g npm@11   # only if `npm -v` shows 10 or lower, as with Node 22
+npm ci
+npm start
+```
+
+`npm start` makes random link codes for your computer in `.dev.vars` (which Git ignores), sets up a local database with the demo trip, and prints two links: one for the organiser and one for the group. Pick any demo name and choose a PIN. The demo people and stays are made up.
+
+`npm start` builds the pages once. To see page edits straight away, leave it running and start `npm run dev:pages` in a second terminal, then open the group link on port 5198 instead of 5199.
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Generates the Worker types, then type-checks everything |
+| `npm test` | Runs the unit and API tests |
+| `npm run e2e` | Builds the site and runs the browser tests |
+| `npm run build` | Builds the pages into `dist` |
+
+To put it online for your group, follow [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+
+## Links and PINs
+
+There are no accounts, emails or passwords. There are two secret links and a PIN each.
+
+| | How it works | What it allows |
+| --- | --- | --- |
+| **Group link** `/t/<GROUP_CODE>` | The browser remembers the code and sends it with API calls. | See names, travel times, nights, stays and votes. Pick a name. |
+| **Name and PIN** | The first person to pick a name sets its PIN. A signed cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs the organiser's approval before they can vote or see booking details. |
+| **Organiser link** `/o/<ORGANISER_CODE>` | Sets an organiser cookie, then forwards to the group page. | See everyone's details and tickets, and use the Organise tab. |
+
+- Five wrong PINs lock a name for 15 minutes. Further rounds lock it for 1 hour, 6 hours, then 24 hours.
+- To reset a PIN, the organiser gets a one-time code to pass on. It lasts 48 hours. The answers stay.
+- Until a new name is approved, it does not count towards beds, costs or votes.
+- Anyone with the group link can take a name that nobody has claimed yet, so share it only with the group.
+- PINs are stored as a keyed hash, not as typed.
+- When you add a ticket, the original file is uploaded and stored. Only its owner and the organiser can open it through the site. Whoever runs the Cloudflare account can also reach it.
+
+A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SECURITY.md) before you put real travel details on a site.
+
+## Limits
+
+- **One trip per site.** There is no page for creating trips. A second trip needs its own copy, database and ticket store.
+- **Cities and dates are set in code.** So are the group flight, the accepted flight dates and the dates when sign-ins and tickets expire. They are spread over several files, [listed here](docs/ARCHITECTURE.md#where-to-change-what).
+- **Thailand-specific rules.** These include Thai airports, landing in Bangkok before travelling on, transfer times, the arrival card and emergency numbers. The ticket reader looks only for flights to, from or inside Thailand in October 2027.
+- **Baht and rupees only.** The visa hint is written for Indian passports, and the budget warning is fixed at ฿1,500 each per night.
+- **People and stays come from a file.** Stays can only be added or edited in `seed/trip.json`, not on the site.
+- **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
+- **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.
+- **One organiser role.** Everyone with the organiser link has the same powers.
+
+## Contributing
+
+Bug reports, fixes and work on the limits above are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains. The product notes are in [docs/product.md](docs/product.md).
+
+## Licence and photo credits
+
+The code is under the [MIT licence](LICENSE). **The photos are not.** They keep their own licences:
+
+| Photos in `public/photos/` | Source | Licence |
+| --- | --- | --- |
+| `bangkok-*` | Pexels | [Pexels licence](https://www.pexels.com/license/) |
+| `phuket-*` (they show Phi Phi) | Pexels | [Pexels licence](https://www.pexels.com/license/) |
+| `pattaya-*` | [PattayaPatrol on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:DFC_5135_Golden-hour_silhouettes_palm_trees_framing_a_tranquil_Pattaya_sunset_over_the_Gulf_of_Thailand.jpg), cropped | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+
+If you reuse the Pattaya photo, keep the credit and share your version under the same licence.

@@ -1,0 +1,69 @@
+{
+  "name": "group-trip-planner",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || ^24.0.0 || >=26.0.0",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "dev": "vite build && wrangler dev --port 5199",
+    "dev:pages": "vite --port 5198 --strictPort",
+    "build": "vite build",
+    "check": "npm run types && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:api": "vitest run --project api",
+    "e2e": "vite build && playwright test",
+    "e2e:pages": "npm run build:pages && E2E_TARGET=pages playwright test",
+    "db:local": "wrangler d1 migrations apply DB --local && node scripts/seed.mjs --local",
+    "db:live": "wrangler d1 migrations apply DB --remote && node scripts/seed.mjs --remote",
+    "deploy": "npm run build && npm run db:live && wrangler deploy",
+    "build:pages": "node scripts/pages.mjs",
+    "deploy:pages": "npm run check && npm test && node scripts/pages.mjs && wrangler pages deploy --cwd pages --branch main --commit-dirty=true",
+    "types": "wrangler types --include-env=false worker-configuration.d.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "lucide-react": "1.96.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@playwright/test": "1.66.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "GROUP_CODE": {
+        "description": "Secret part of the link you send the group. Letters and numbers only, at least 12. Make one with `openssl rand -hex 16`."
+      },
+      "ORGANISER_CODE": {
+        "description": "Secret part of the organiser's own link. At least 12 characters, and different from GROUP_CODE. Make one with `openssl rand -hex 16`."
+      },
+      "SESSION_SECRET": {
+        "description": "Signs sign-in cookies and protects PINs. At least 24 characters. Make one with `openssl rand -hex 16`. The site stays closed while any of these three is still 'changeme'."
+      },
+      "DB": {
+        "description": "Everyone's answers. It starts with a made-up demo trip."
+      },
+      "TICKETS": {
+        "description": "Ticket files, which delete themselves after the trip."
+      }
+    }
+  }
+}
