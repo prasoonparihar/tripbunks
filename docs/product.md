@@ -31,7 +31,7 @@ It is not for travel agents, public events or solo travel diaries.
 - It splits each night's cost between the people there that night, to the smallest coin.
 - Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
 
-**Current limit:** putting a site online needs some commands.
+**Current limit:** whoever hosts the site needs a Cloudflare account and a GitHub account.
 
 ## How it compares
 

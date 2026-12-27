@@ -14,17 +14,19 @@ TripBunks is an open-source, self-hosted group trip planner. Friends or family c
 
 **You run it yourself.** Each group puts its own copy in its own Cloudflare account. There is no shared website to sign up to, and the people who maintain this project never receive or store your data.
 
-<!-- DEPLOY BUTTON: reserved for a "Deploy to Cloudflare" button. Not available yet. Add it only after it has been tested from a new account. -->
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/prasoonparihar/tripbunks)
+
+Put your own copy online. [Read the seven steps first](docs/SELF-HOSTING.md#the-quick-way-one-button).
 
 ## Common questions
 
-**Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. One gap remains: putting the site online means typing some commands. See [Limits](#limits).
+**Is it ready to use?** Mostly. You make your trip on the site, with your own name, places, dates, currencies and checklist, and no code. Putting it online takes the button above, a free Cloudflare account and a GitHub account.
 
 **Can an AI assistant set it up for me?** It can do most of the typing. Open a coding agent that can run commands, such as Claude Code, Codex or Cursor, and paste this:
 
 > Set up https://github.com/prasoonparihar/tripbunks for my group. Read AGENTS.md first. Try it on my computer, then help me put it online. Ask me before you create, deploy or delete anything.
 
-You still make the Cloudflare account, sign in and choose a password yourself. We have not tested this from start to finish on a new account yet.
+You still make the Cloudflare account, sign in and choose a password yourself. The Deploy button above needs no assistant and no terminal.
 
 **How is it different from Splitwise, Wanderlog or TREK?** It does a smaller job: it turns everyone's flights into beds needed per night and a fair share for each person, and friends need no account. For shared expenses only, use Splitwise. For maps and full itineraries, use Wanderlog, or [TREK](https://github.com/liketrek/TREK) if you want to host it yourself. [More comparisons](docs/product.md#how-it-compares).
 

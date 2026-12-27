@@ -4,7 +4,21 @@ This guide takes you from a new Cloudflare account to a private site for your gr
 
 Your copy belongs to you. The answers and tickets are stored in your Cloudflare account, and this project's maintainers have no access to them. That also makes you responsible for them: keep the account safe, and [delete everything](#delete-the-whole-site-not-tested) after the trip.
 
-<!-- DEPLOY BUTTON: reserved for a "Deploy to Cloudflare" button. Not available yet. Add it only after it has been tested from a new account. -->
+## The quick way: one button
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/prasoonparihar/tripbunks)
+
+You need a free Cloudflare account and a GitHub account, but no terminal. We tested this on 27 December 2026, on an existing Cloudflare account. The build took under a minute.
+
+1. Press the button and sign in to Cloudflare. If you have just made the account and end up somewhere else, press the button again.
+2. Connect GitHub when asked. If you land on "Select a repository" afterwards, press the button on this page again.
+3. Tick **Create private Git repository**. It is off at first.
+4. Choose a project name. It becomes part of your site's address. Give the database and the KV namespace the same name, and leave both on "Create new".
+5. Under `SETUP_PASSWORD`, replace what is there with a password of 12 characters or more, and save it in a password manager.
+6. Leave the commands as they are, and press **Deploy**.
+7. When the build is done, open the site and go to [step 8](#8-check-it-then-send-the-link).
+
+The rest of this guide is the way with a terminal. Skip to step 8 if you used the button.
 
 **What has been tested.** The local steps were run on a Mac with Node 24 and npm 11. Steps marked **(not tested)** need a real Cloudflare account. They were written from the code, Wrangler's help and Cloudflare's documentation, but not run for this guide.
 
@@ -175,7 +189,12 @@ npm run deploy
 
 The first line brings in the newest release and keeps your database ids. If you and the release changed the same file, it stops, names the file and changes nothing.
 
-**In the browser**, if your copy is on GitHub and Cloudflare builds it from there: open your copy on GitHub, then Actions, "Update TripBunks", "Run workflow". We have tested the script it runs, but not the button on a real copy.
+**In the browser**, if you used the Deploy button. Cloudflare leaves the update workflow out of your copy, so add it once **(not tested)**:
+
+1. Open your copy on GitHub, press "Add file", then "Create new file", and name it `.github/workflows/update.yml`.
+2. Paste in [this file](https://github.com/prasoonparihar/tripbunks/blob/main/.github/workflows/update.yml) and commit it.
+
+From then on, open Actions, "Update TripBunks", "Run workflow". Cloudflare builds the new version by itself.
 
 `npm run deploy` also applies new database changes. To change your setup password, run its `secret put` command again. Admins stay admins. Never change `SESSION_SECRET`: it signs out everyone and makes every PIN stop working.
 

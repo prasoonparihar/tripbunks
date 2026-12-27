@@ -5,7 +5,7 @@
   "repository": "github:prasoonparihar/tripbunks",
   "license": "MIT",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "engines": {
     "node": "^22.19.0 || ^24.0.0 || >=26.0.0",

@@ -33,7 +33,12 @@ const [from, to] = [`refs/tripbunks/${now}`, `refs/tripbunks/${newest}`];
 
 // GitHub does not let a workflow change workflows, so those stay as they are.
 const isOurs = (file) => !SETTINGS.includes(file) && !file.startsWith('.github/');
-const theirs = lines(git('diff', '--name-only', '--no-renames', from, 'HEAD')).filter(isOurs);
+// Cloudflare's button puts the copy's own name in package.json. That alone is not a change made by hand.
+const pack = (ref) => JSON.parse(git('show', `${ref}:package.json`));
+const { name, ...mineNow } = pack('HEAD');
+const { name: _, ...asReleased } = pack(from);
+const onlyRenamed = JSON.stringify(mineNow) === JSON.stringify(asReleased);
+const theirs = lines(git('diff', '--name-only', '--no-renames', from, 'HEAD')).filter((file) => isOurs(file) && !(file === 'package.json' && onlyRenamed));
 const changed = lines(git('diff', '--name-only', '--no-renames', from, to));
 const clash = theirs.filter((file) => changed.includes(file));
 if (clash.length > 0 && !process.argv.includes('--replace')) {
@@ -58,6 +63,7 @@ for (const file of changed.filter(isOurs)) {
   if (has(to, file)) git('checkout', to, '--', file);
   else git('rm', '--quiet', '--ignore-unmatch', '--', file);
 }
+if (onlyRenamed) writeFileSync('package.json', readFileSync('package.json', 'utf8').replace(/"name": *"[^"]*"/, () => `"name": ${JSON.stringify(name)}`));
 git('add', '--update');
 git('commit', '--quiet', '-m', `Update TripBunks from ${now} to ${newest}`);
 console.log(`Updated from ${now} to ${newest}.`);

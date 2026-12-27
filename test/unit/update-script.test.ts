@@ -33,8 +33,10 @@ const start = (name: string) => {
 const read = (name: string) => readFileSync(join(copy, name), 'utf8');
 const update = (...args: string[]) => run(copy, process.execPath, [SCRIPT, ...args]);
 
+/** As Cloudflare's button leaves it: only the name is different. */
+const pack = (version: string, name = 'tripbunks') => `{\n  "name": "${name}",\n  "about": "${version}",\n  "version": "${version}"\n}\n`;
 const settings = (id: string, crons = '') => `{\n  "name": "tripbunks",\n  "main": "a",\n  "date": "b",\n\n  "d1": [\n    { "database_id": "${id}" }\n  ],\n\n  "x": 1,\n  "y": 2,\n  "z": 3${crons}\n}\n`;
-const V1 = { 'package.json': '{"version":"1.0.0"}', 'app.ts': 'one', 'old.ts': 'old', 'same.ts': 'same', 'wrangler.jsonc': settings('zeros'), '.github/workflows/ci.yml': 'one' };
+const V1 = { 'package.json': pack('1.0.0'), 'app.ts': 'one', 'old.ts': 'old', 'same.ts': 'same', 'wrangler.jsonc': settings('zeros'), '.github/workflows/ci.yml': 'one' };
 
 beforeEach(() => {
   source = start('source-');
@@ -43,13 +45,13 @@ beforeEach(() => {
   git(source, 'tag', 'v1.0.0');
   // Cloudflare's button makes a copy with a history of its own.
   copy = start('copy-');
-  write(copy, { ...V1, 'wrangler.jsonc': settings('mine') });
+  write(copy, { ...V1, 'package.json': pack('1.0.0', 'my-trips'), 'wrangler.jsonc': settings('mine') });
   commit(copy, 'copy');
 });
 
 const release = (version: string, files: Record<string, string>) => {
   git(source, 'rm', '-q', '--ignore-unmatch', 'old.ts');
-  write(source, { 'package.json': `{"version":"${version}"}`, ...files });
+  write(source, { 'package.json': pack(version), ...files });
   commit(source, version);
   git(source, 'tag', `v${version}`);
 };
@@ -61,6 +63,7 @@ it('brings in the newest release and keeps the database id', () => {
   expect(done.stdout + done.stderr).toContain('Updated from v1.0.0 to v1.10.0');
   expect([read('app.ts'), read('new.ts'), read('same.ts'), existsSync(join(copy, 'old.ts')), read('.github/workflows/ci.yml')]).toEqual(['ten', 'new', 'same', false, 'one']);
   expect(read('wrangler.jsonc')).toBe(settings('mine', ',\n  "crons": 1'));
+  expect(read('package.json')).toBe(pack('1.10.0', 'my-trips'));
   expect(git(copy, 'status', '--porcelain')).toBe('');
   expect(update().stdout).toContain('Already on the newest release');
 });
@@ -82,4 +85,11 @@ it('stops when the settings cannot be combined', () => {
   release('1.1.0', { 'app.ts': 'two', 'wrangler.jsonc': settings('changed-by-us') });
   const done = update();
   expect([done.status, done.stderr, read('app.ts')]).toEqual([1, expect.stringContaining('wrangler.jsonc'), 'one']);
+});
+
+it('counts any other change to package.json as made by hand', () => {
+  release('1.1.0', { 'app.ts': 'two' });
+  write(copy, { 'package.json': pack('1.0.0', 'my-trips').replace('about', 'extra') });
+  commit(copy, 'my change');
+  expect(update().stderr).toContain('package.json');
 });
