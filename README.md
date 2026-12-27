@@ -2,7 +2,15 @@
 
 Group trip planner is a private website for one group trip: friends confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
 
-<!-- Screenshots go here: the cover, the flights step, "Who's where", a stay card and the Organise tab. -->
+<p>
+  <img src="docs/images/cover.jpg" width="32%" alt="The opening page, where friends pick their name" />
+  <img src="docs/images/who.jpg" width="32%" alt="Who's where: a calendar of each person's nights in each city" />
+  <img src="docs/images/stays.jpg" width="32%" alt="A stay with its beds and the group's votes" />
+</p>
+
+![The Organise page: who is ready, beds needed in each city, and a reminder ready for WhatsApp](docs/images/organise.jpg)
+
+*Everyone and every stay in these pictures is made up.*
 
 **You run it yourself.** Each group puts its own copy in its own Cloudflare account. There is no shared website to sign up to, and the people who maintain this project never receive or store your data.
 
