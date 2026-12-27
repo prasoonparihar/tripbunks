@@ -31,8 +31,8 @@ export async function addTicket(request: Request, env: Env, plan: TripPlan, me: 
   const id = crypto.randomUUID();
   // Insert only while there is room, so two uploads at once cannot go over the limit.
   const saved = await env.DB.prepare(
-    `INSERT INTO tickets (id, person_id, mime, bytes, added_at)
-     SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM tickets WHERE person_id = ?2) < ?6`,
+    `INSERT INTO tickets (id, member_id, mime, bytes, added_at)
+     SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM tickets WHERE member_id = ?2) < ?6`,
   )
     .bind(id, me, mime, bytes.length, Date.now(), MAX_TICKETS_EACH)
     .run();
@@ -46,11 +46,15 @@ export async function addTicket(request: Request, env: Env, plan: TripPlan, me: 
   return { id };
 }
 
-export async function openTicket(env: Env, id: string, me: string | null, admin: boolean): Promise<Response> {
-  const row = await env.DB.prepare('SELECT person_id, mime FROM tickets WHERE id = ?').bind(id).first<{ person_id: string; mime: string }>();
+/** Which trip a ticket belongs to. Its link opens in a new tab, which can't say. */
+export const tripOfTicket = async (env: Env, id: string): Promise<string | null> =>
+  (await env.DB.prepare('SELECT m.trip_id FROM tickets t JOIN members m ON m.id = t.member_id WHERE t.id = ?').bind(id).first<{ trip_id: string }>())?.trip_id ?? null;
+
+export async function openTicket(env: Env, id: string, tripId: string | null, me: string | null, admin: boolean): Promise<Response> {
+  const row = await env.DB.prepare('SELECT t.member_id, t.mime FROM tickets t JOIN members m ON m.id = t.member_id WHERE t.id = ? AND m.trip_id = ?').bind(id, tripId).first<{ member_id: string; mime: string }>();
   // The same answer whether it is missing or someone else's.
   const missing = new Problem(404, 'That ticket is not here any more.');
-  if (!row || !(admin || row.person_id === me)) throw missing;
+  if (!row || !(admin || row.member_id === me)) throw missing;
   const file = await env.TICKETS.get(key(id), 'stream');
   if (!file) throw missing;
   return new Response(file, {
@@ -66,13 +70,13 @@ export async function openTicket(env: Env, id: string, me: string | null, admin:
 }
 
 export async function removeTicket(env: Env, id: string, me: string): Promise<void> {
-  const gone = await env.DB.prepare('DELETE FROM tickets WHERE id = ? AND person_id = ?').bind(id, me).run();
+  const gone = await env.DB.prepare('DELETE FROM tickets WHERE id = ? AND member_id = ?').bind(id, me).run();
   if (gone.meta.changes !== 1) throw new Problem(404, 'That ticket is not here any more.');
   await env.TICKETS.delete(key(id));
 }
 
 /** Removes every ticket file belonging to someone who is being taken off the list. */
 export async function removeAllTickets(env: Env, personId: string): Promise<void> {
-  const { results } = await env.DB.prepare('SELECT id FROM tickets WHERE person_id = ?').bind(personId).all<{ id: string }>();
+  const { results } = await env.DB.prepare('SELECT id FROM tickets WHERE member_id = ?').bind(personId).all<{ id: string }>();
   await Promise.all(results.map((r) => env.TICKETS.delete(key(r.id))));
 }

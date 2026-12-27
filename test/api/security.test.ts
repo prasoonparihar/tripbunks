@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SESSION_ENDS } from '../../worker/auth';
+import { PHONE_LASTS } from '../../worker/phones';
 import { PDF, Phone, admin, reset, signedIn } from './helpers';
 
 beforeEach(reset);
@@ -35,7 +35,7 @@ describe('a PIN reset', () => {
     await signedIn('asha');
     const code = await resetPin('asha');
     expect(code).toMatch(/^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$/);
-    const row = await env.DB.prepare("SELECT * FROM people WHERE id = 'asha'").first();
+    const row = await env.DB.prepare("SELECT * FROM members WHERE id = 'asha'").first();
     const sent = JSON.stringify(await (await admin()).trip());
     for (const text of [JSON.stringify(row), sent]) expect(text).not.toContain(code.slice(0, 5));
     expect(sent).not.toContain(String(row!['reset_mac']));
@@ -109,25 +109,29 @@ describe('lockouts', () => {
 });
 
 describe('sign-in cookies', () => {
-  it('stop working on the server at their signed expiry, even if a browser keeps them', async () => {
+  it('stop working on the server when unused for long enough, even if a browser keeps them', async () => {
     const [asha, boss] = [await signedIn('asha'), await admin()];
     expect([(await asha.trip()).me, (await boss.trip()).admin]).toEqual(['asha', true]);
-    vi.useFakeTimers({ toFake: ['Date'], now: SESSION_ENDS + 1000 });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + PHONE_LASTS + 1000 });
     expect([(await asha.trip()).me, (await boss.trip()).admin]).toEqual([null, false]);
   });
 
-  it('cannot have their expiry changed', async () => {
-    const later = async (reply: Response, part: number) => {
-      const [name, value] = reply.headers.getSetCookie()[0]!.split(';')[0]!.split('=') as [string, string];
-      await reply.body?.cancel();
-      const parts = value.split('.');
-      parts[part] = String(Number(parts[part]) + 1);
-      return `${name}=${parts.join('.')}`;
-    };
-    const me = await later(await new Phone().raw('POST', '/api/claim', JSON.stringify({ personId: 'asha', pin: '1234' })), 2);
-    const boss = await later(await new Phone().raw('GET', '/o/test-organiser-code'), 0);
-    const trip = (await (await new Phone().raw('GET', '/api/trip', undefined, { Cookie: `${me}; ${boss}` })).json()) as { me: string | null; owner: boolean };
-    expect([trip.me, trip.owner]).toEqual([null, false]);
+  it('last longer on a phone that is still used', async () => {
+    const asha = await signedIn('asha');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + PHONE_LASTS * 0.75 });
+    const reply = await asha.call('GET', '/api/trip');
+    expect(reply.headers.getSetCookie().join()).toMatch(/^trip_phone=.*HttpOnly; SameSite=Lax; .*Secure$/);
+    vi.setSystemTime(Date.now() + PHONE_LASTS * 0.75);
+    expect((await asha.trip()).me).toBe('asha');
+  });
+
+  it("cannot have the owner's expiry changed", async () => {
+    const reply = await new Phone().raw('GET', '/o/test-organiser-code');
+    const [name, value] = reply.headers.getSetCookie()[0]!.split(';')[0]!.split('=') as [string, string];
+    await reply.body?.cancel();
+    const [expires, mac] = value.split('.');
+    const trip = (await (await new Phone().raw('GET', '/api/trip', undefined, { Cookie: `${name}=${Number(expires) + 1}.${mac}` })).json()) as { owner: boolean };
+    expect(trip.owner).toBe(false);
   });
 });
 

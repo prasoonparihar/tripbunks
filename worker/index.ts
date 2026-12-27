@@ -3,20 +3,21 @@
  * sign-in cookie alone. Changes also need a signed-in person, or an admin.
  */
 import { currentFlight, planFor } from '../shared/beds';
-import { DEMO } from '../shared/demo';
 import { nightsOf, nightsOfTrip, stopFor, type TripPlan } from '../shared/itinerary';
 import { checkFlight, isDate, isTime, tidyFlightNo, tidyName } from '../shared/trip';
 import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
 import type { ArrivalChoice, CityId, Flight, Leg, Need, Traveller, VoteValue } from '../shared/types';
-import { acceptInvite, becomeAdmin, inviteAdmin, isListed, log, nameOf, recentActivity, removeAdmin } from './admins';
-import { clearPersonCookie, isAdmin, isOwner, isSetUp, newResetCode, ownerCookie, personCookie, pinMac, readPerson, resetMac, sameSecret } from './auth';
+import { acceptInvite, becomeAdmin, inviteAdmin, isListed, log, nameOf, recentActivity, removeAdmin, type Member } from './admins';
+import { isOwner, isSetUp, newResetCode, ownerCookie, pinMac, resetMac, sameSecret } from './auth';
 import { CSP } from './csp';
-import { choiceToStore, loadTraveller, loadTrip } from './db';
+import { loadTraveller, loadTrip } from './db';
 import type { Env } from './env';
+import { signIn, signOut, whoIsThis, type Visitor } from './phones';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
-import { addTicket, openTicket, removeAllTickets, removeTicket } from './tickets';
+import { addTicket, openTicket, removeAllTickets, removeTicket, tripOfTicket } from './tickets';
+import { openTrip, type Trip } from './trips';
 
 const MAX_PIN_TRIES = 5;
 const MINUTE = 60 * 1000;
@@ -28,9 +29,7 @@ const MAX_PEOPLE = 20;
 /** So made-up names can't fill the list. */
 const MAX_WAITING = 5;
 
-/** The only trip for now. It will come from the database. */
-const PLAN: TripPlan = DEMO;
-const CITIES: readonly CityId[] = PLAN.stops.map((s) => s.city);
+const isPlace = (plan: TripPlan, city: unknown): city is CityId => plan.stops.some((s) => s.city === city);
 const NEEDS: readonly Need[] = ['in', 'maybe', 'out'];
 const CHOICES: readonly ArrivalChoice[] = ['straight', 'rest', 'near', 'late-ride'];
 const VOTES: readonly VoteValue[] = ['love', 'happy', 'no'];
@@ -45,80 +44,107 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...headers } });
 }
 
+const refusal = ({ message, status, fields }: Problem): Response => json({ error: message, ...(fields ? { fields } : {}) } satisfies ApiProblem, status);
+
 // ---------- Signing in ----------
 
-async function claim(request: Request, env: Env, owner: boolean): Promise<Response> {
+/** Removes profiles that no longer belong to anyone's place on a trip. */
+const tidyProfiles = (env: Env) => env.DB.prepare('DELETE FROM profiles WHERE NOT EXISTS (SELECT 1 FROM members WHERE profile_id = profiles.id)');
+
+type When = 'nobody has the name' | 'the code matches' | 'always';
+const WHEN: Record<When, string> = {
+  'nobody has the name': 'profile_id IS NULL AND reset_mac IS NULL AND ?4 IS NULL',
+  'the code matches': 'reset_mac = ?4',
+  always: '?4 IS NULL',
+};
+
+/**
+ * Gives a place on a trip a new profile with this PIN, and signs out every phone that had it.
+ * Whoever does this gets this trip only: an older profile keeps its own PIN and its other trips.
+ */
+async function newProfile(env: Env, trip: Trip, memberId: string, pin: string, when: When, code: string | null = null): Promise<boolean> {
+  const id = crypto.randomUUID();
+  const mac = await pinMac(env, id, pin);
+  const [, taken] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO profiles (id, name, pin_mac, created_at) SELECT ?3, name, ?5, ?6 FROM members WHERE id = ?1 AND trip_id = ?2 AND ${WHEN[when]}`).bind(memberId, trip.id, id, code, mac, Date.now()),
+    env.DB.prepare(
+      `UPDATE members SET profile_id = ?3, reset_mac = NULL, reset_expires = NULL, reset_fails = 0, pin_fails = 0, locked_until = NULL, lock_level = 0, old_session = NULL
+       WHERE id = ?1 AND trip_id = ?2 AND ${WHEN[when]}`,
+    ).bind(memberId, trip.id, id, code),
+    env.DB.prepare('DELETE FROM phone_members WHERE member_id = (SELECT id FROM members WHERE profile_id = ?)').bind(id),
+    tidyProfiles(env),
+  ]);
+  return taken!.meta.changes === 1;
+}
+
+async function claim(request: Request, env: Env, trip: Trip, visitor: Visitor, owner: boolean): Promise<Response> {
   const body = await readJson<{ personId: string; name: string; pin: string; code: string; replacePin: boolean }>(request);
   const pin = body.pin;
   if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw new Problem(400, 'Choose a 4-digit PIN.', { pin: 'Use 4 digits.' });
+  const enter = async (me: string) => {
+    visitor.cookies.push(...(await signIn(request, env, trip.id, visitor.phone, me)));
+    return json({ me });
+  };
 
   if (typeof body.name === 'string') {
     const name = tidyName(body.name);
     if (!name) throw new Problem(400, 'Use letters, up to 24 characters.', { name: 'Use letters, up to 24 characters.' });
-    const id = crypto.randomUUID().slice(0, 8);
-    const added = await env.DB.prepare(
-      `INSERT OR IGNORE INTO people (id, name, position, pin_mac, approved)
-       SELECT ?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM people), ?3, 0
-       WHERE (SELECT COUNT(*) FROM people) < ?4 AND (SELECT COUNT(*) FROM people WHERE approved = 0) < ?5`,
-    )
-      .bind(id, name, await pinMac(env, id, pin), MAX_PEOPLE, owner ? MAX_PEOPLE : MAX_WAITING)
-      .run();
-    if (added.meta.changes !== 1) {
-      const taken = await env.DB.prepare('SELECT name FROM people WHERE name = ?').bind(name).first<{ name: string }>();
+    const [id, profile] = [crypto.randomUUID(), crypto.randomUUID()];
+    const [, added] = await env.DB.batch([
+      env.DB.prepare('INSERT INTO profiles (id, name, pin_mac, created_at) VALUES (?, ?, ?, ?)').bind(profile, name, await pinMac(env, profile, pin), Date.now()),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO members (id, trip_id, profile_id, name, position, approved)
+         SELECT ?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), 0) + 1 FROM members WHERE trip_id = ?2), 0
+         WHERE (SELECT COUNT(*) FROM members WHERE trip_id = ?2) < ?5 AND (SELECT COUNT(*) FROM members WHERE trip_id = ?2 AND approved = 0) < ?6`,
+      ).bind(id, trip.id, profile, name, MAX_PEOPLE, owner ? MAX_PEOPLE : MAX_WAITING),
+      tidyProfiles(env),
+    ]);
+    if (added!.meta.changes !== 1) {
+      const taken = await env.DB.prepare('SELECT name FROM members WHERE name = ? AND trip_id = ?').bind(name, trip.id).first<{ name: string }>();
       if (taken) throw new Problem(409, `${taken.name} is already on the list. Pick that name instead.`);
       throw new Problem(409, 'No more names can be added right now. Ask an admin.');
     }
-    return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, 1) });
+    return enter(id);
   }
 
   const id = typeof body.personId === 'string' ? body.personId : refuse();
-  const mac = await pinMac(env, id, pin);
   if (body.replacePin === true) {
     // The way back in when the only admin forgets their PIN. The owner could reset any PIN as an admin anyway.
     if (!owner) throw new Problem(403, "Open the owner's link again, then choose a new PIN.");
-    const replaced = await env.DB.prepare(
-      `UPDATE people SET pin_mac = ?, reset_mac = NULL, reset_expires = NULL, reset_fails = 0, pin_fails = 0, locked_until = NULL, lock_level = 0, session_version = session_version + 1
-       WHERE id = ? RETURNING session_version`,
-    )
-      .bind(mac, id)
-      .first<{ session_version: number }>();
-    if (!replaced) throw new Problem(404, 'That name is not on the list any more. Refresh the page.');
-    await log(env, id, "chose a new PIN with the owner's link");
-    return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, replaced.session_version) });
+    if (!(await newProfile(env, trip, id, pin, 'always'))) throw new Problem(404, 'That name is not on the list any more. Refresh the page.');
+    await log(env, trip, id, "chose a new PIN with the owner's link");
+    return enter(id);
   }
-  const first = await env.DB.prepare('UPDATE people SET pin_mac = ? WHERE id = ? AND pin_mac IS NULL AND reset_mac IS NULL RETURNING session_version')
-    .bind(mac, id)
-    .first<{ session_version: number }>();
-  if (first) return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, first.session_version) });
+  if (await newProfile(env, trip, id, pin, 'nobody has the name')) return enter(id);
 
-  const row = await env.DB.prepare('SELECT reset_mac FROM people WHERE id = ?').bind(id).first<{ reset_mac: string | null }>();
+  const row = await env.DB.prepare('SELECT reset_mac FROM members WHERE id = ? AND trip_id = ?').bind(id, trip.id).first<{ reset_mac: string | null }>();
   if (!row) throw new Problem(404, 'That name is not on the list any more. Refresh the page.');
   if (row.reset_mac !== null) {
-    const version = await redeemReset(env, id, typeof body.code === 'string' ? body.code.slice(0, 40) : '', mac);
-    return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, version) });
+    await redeemReset(env, trip, id, typeof body.code === 'string' ? body.code.slice(0, 40) : '', pin);
+    return enter(id);
   }
 
   // Each guess uses up a try before it is checked, so many guesses at once don't help.
   const now = Date.now();
   const attempt = await env.DB.prepare(
-    `UPDATE people SET pin_fails = pin_fails + 1
-     WHERE id = ?1 AND pin_mac IS NOT NULL AND pin_fails < ?2 AND (locked_until IS NULL OR locked_until <= ?3)
-     RETURNING pin_mac, pin_fails, session_version, lock_level`,
+    `UPDATE members SET pin_fails = pin_fails + 1
+     WHERE id = ?1 AND trip_id = ?4 AND profile_id IS NOT NULL AND pin_fails < ?2 AND (locked_until IS NULL OR locked_until <= ?3)
+     RETURNING profile_id, pin_fails, lock_level, (SELECT pin_mac FROM profiles WHERE id = profile_id) AS pin_mac`,
   )
-    .bind(id, MAX_PIN_TRIES, now)
-    .first<{ pin_mac: string; pin_fails: number; session_version: number; lock_level: number }>();
+    .bind(id, MAX_PIN_TRIES, now, trip.id)
+    .first<{ profile_id: string; pin_mac: string; pin_fails: number; lock_level: number }>();
   if (!attempt) {
-    const locked = await env.DB.prepare('SELECT locked_until FROM people WHERE id = ?').bind(id).first<{ locked_until: number | null }>();
+    const locked = await env.DB.prepare('SELECT locked_until FROM members WHERE id = ?').bind(id).first<{ locked_until: number | null }>();
     throw lockedOut((locked?.locked_until ?? now + LOCKS[0]) - now);
   }
-  if (await sameSecret(attempt.pin_mac, mac)) {
-    await env.DB.prepare('UPDATE people SET pin_fails = 0, locked_until = NULL, lock_level = 0 WHERE id = ?').bind(id).run();
-    return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, attempt.session_version) });
+  if (await sameSecret(attempt.pin_mac, await pinMac(env, attempt.profile_id, pin))) {
+    await env.DB.prepare('UPDATE members SET pin_fails = 0, locked_until = NULL, lock_level = 0 WHERE id = ?').bind(id).run();
+    return enter(id);
   }
   const left = MAX_PIN_TRIES - attempt.pin_fails;
   if (left <= 0) {
     const wait = LOCKS[Math.min(attempt.lock_level, LOCKS.length - 1)]!;
-    await env.DB.prepare('UPDATE people SET pin_fails = 0, locked_until = ?, lock_level = lock_level + 1 WHERE id = ?').bind(now + wait, id).run();
+    await env.DB.prepare('UPDATE members SET pin_fails = 0, locked_until = ?, lock_level = lock_level + 1 WHERE id = ?').bind(now + wait, id).run();
     throw lockedOut(wait);
   }
   throw new Problem(403, `That PIN is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.`, { pin: 'Wrong PIN.' });
@@ -131,26 +157,20 @@ function lockedOut(wait: number): Problem {
 }
 
 /** Swaps a one-time code for a new PIN. It ignores PIN lockouts, so nobody can keep the owner out by guessing. */
-async function redeemReset(env: Env, id: string, code: string, newPin: string): Promise<number> {
+async function redeemReset(env: Env, trip: Trip, id: string, code: string, pin: string): Promise<void> {
   if (code.trim() === '') throw new Problem(403, 'This PIN was reset. Refresh the page and enter the code an admin gave you.', { code: 'Enter the code.' });
+  const spent = new Problem(403, 'That code no longer works. Ask an admin for a new one.', { code: 'No longer works.' });
   const attempt = await env.DB.prepare(
-    `UPDATE people SET reset_fails = reset_fails + 1
-     WHERE id = ?1 AND reset_mac IS NOT NULL AND reset_expires > ?2 AND reset_fails < ?3
+    `UPDATE members SET reset_fails = reset_fails + 1
+     WHERE id = ?1 AND trip_id = ?4 AND reset_mac IS NOT NULL AND reset_expires > ?2 AND reset_fails < ?3
      RETURNING reset_mac`,
   )
-    .bind(id, Date.now(), MAX_RESET_TRIES)
+    .bind(id, Date.now(), MAX_RESET_TRIES, trip.id)
     .first<{ reset_mac: string }>();
-  if (!attempt) throw new Problem(403, 'That code no longer works. Ask an admin for a new one.', { code: 'No longer works.' });
+  if (!attempt) throw spent;
   if (!(await sameSecret(attempt.reset_mac, await resetMac(env, id, code)))) throw new Problem(403, 'That code is not right. Check it and try again.', { code: 'Wrong code.' });
   // Only one of two people using the same code at once gets through.
-  const done = await env.DB.prepare(
-    `UPDATE people SET pin_mac = ?, reset_mac = NULL, reset_expires = NULL, reset_fails = 0, pin_fails = 0, locked_until = NULL, lock_level = 0
-     WHERE id = ? AND reset_mac = ? RETURNING session_version`,
-  )
-    .bind(newPin, id, attempt.reset_mac)
-    .first<{ session_version: number }>();
-  if (!done) throw new Problem(403, 'That code no longer works. Ask an admin for a new one.', { code: 'No longer works.' });
-  return done.session_version;
+  if (!(await newProfile(env, trip, id, pin, 'the code matches', attempt.reset_mac))) throw spent;
 }
 
 // ---------- A person's own answers ----------
@@ -163,19 +183,19 @@ function readFlight(body: unknown): FlightBody {
 }
 
 /** The nights worked out from flights alone, to spot when new flights change them. */
-const worked = (person: Traveller) => JSON.stringify(planFor(PLAN, person).nights.map((n) => [n.city, n.need]));
+const worked = (trip: Trip, person: Traveller) => JSON.stringify(planFor(trip.plan, person).nights.map((n) => [n.city, n.need]));
 
-async function saveFlights(request: Request, env: Env, me: string): Promise<Response> {
+async function saveFlights(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const body = await readJson<Record<Leg, unknown>>(request);
   const legs = (['in', 'out'] as const).filter((leg) => body[leg] !== undefined);
   if (legs.length === 0) refuse();
-  const before = (await loadTraveller(env.DB, PLAN, me))!;
+  const before = (await loadTraveller(env.DB, trip, me))!;
   const given: Partial<Record<Leg, FlightBody>> = Object.fromEntries(legs.map((leg) => [leg, readFlight(body[leg])]));
 
   // Each flight on its own first. Then whether they are in order, which only makes sense once both are valid.
   const fields: Record<string, string> = {};
   const check = (leg: Leg, other: Flight | FlightBody | null) => {
-    for (const [field, message] of Object.entries(checkFlight(PLAN, leg, given[leg]!, other))) fields[`${leg}.${field}`] = message;
+    for (const [field, message] of Object.entries(checkFlight(trip.plan, leg, given[leg]!, other))) fields[`${leg}.${field}`] = message;
   };
   for (const leg of legs) check(leg, null);
   if (Object.keys(fields).length === 0) {
@@ -189,18 +209,18 @@ async function saveFlights(request: Request, env: Env, me: string): Promise<Resp
   const known = currentFlight(before, 'in');
   const landingMoved = given.in !== undefined && (known?.date !== given.in.date || known.time !== given.in.time || known.airport !== given.in.airport);
   const arrivalChoice = landingMoved ? null : before.arrivalChoice;
-  const stillRight = worked(before) === worked({ ...before, confirmed: saved, arrivalChoice });
+  const stillRight = worked(trip, before) === worked(trip, { ...before, confirmed: saved, arrivalChoice });
 
   await env.DB.batch([
     ...legs.map((leg) => {
       const f = given[leg]!;
       return env.DB.prepare(
-        'INSERT OR REPLACE INTO flights (person_id, leg, date, time, flight_no, airport, source) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO flights (member_id, leg, date, time, flight_no, airport, source) VALUES (?, ?, ?, ?, ?, ?, ?)',
       ).bind(me, leg, f.date, f.time, f.flightNo, f.airport, f.source);
     }),
     // New flights can change which nights they need, so ask them to look again.
-    env.DB.prepare('UPDATE people SET arrival_choice = ?, nights_confirmed = CASE WHEN ? THEN nights_confirmed ELSE 0 END WHERE id = ?').bind(
-      choiceToStore(arrivalChoice),
+    env.DB.prepare('UPDATE members SET arrival_choice = ?, nights_confirmed = CASE WHEN ? THEN nights_confirmed ELSE 0 END WHERE id = ?').bind(
+      arrivalChoice,
       stillRight ? 1 : 0,
       me,
     ),
@@ -208,14 +228,14 @@ async function saveFlights(request: Request, env: Env, me: string): Promise<Resp
   return json({ ok: true });
 }
 
-async function saveNights(request: Request, env: Env, me: string): Promise<Response> {
+async function saveNights(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const body = await readJson<NightsBody>(request);
   const given = Object.entries(body.answers ?? {});
   const choice = body.arrivalChoice ?? null;
-  if (given.some(([night, need]) => !nightsOfTrip(PLAN).includes(night) || !oneOf(NEEDS, need))) refuse();
+  if (given.some(([night, need]) => !nightsOfTrip(trip.plan).includes(night) || !oneOf(NEEDS, need))) refuse();
   if (choice !== null && !oneOf(CHOICES, choice)) refuse();
 
-  const before = (await loadTraveller(env.DB, PLAN, me))!;
+  const before = (await loadTraveller(env.DB, trip, me))!;
   if (!currentFlight(before, 'in') || !currentFlight(before, 'out')) throw new Problem(400, 'Add your flights first.');
   const after: Traveller = {
     ...before,
@@ -226,16 +246,16 @@ async function saveNights(request: Request, env: Env, me: string): Promise<Respo
       ...given.map(([night, answer]) => ({ night, answer, by: 'self' as const })),
     ],
   };
-  const open = planFor(PLAN, after).questions.map((q) => q.kind);
+  const open = planFor(trip.plan, after).questions.map((q) => q.kind);
   if (open.includes('late-arrival')) throw new Problem(400, 'Choose a bed near where you land, or a late ride, for your first night.');
   if (open.includes('last-bed')) throw new Problem(400, 'Say whether you still want a bed the evening before your early flight.');
 
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM nights WHERE person_id = ? AND set_by = 'self'").bind(me),
+    env.DB.prepare("DELETE FROM nights WHERE member_id = ? AND set_by = 'self'").bind(me),
     ...given.map(([night, answer]) =>
-      env.DB.prepare("INSERT OR REPLACE INTO nights (person_id, night, answer, set_by) VALUES (?, ?, ?, 'self')").bind(me, night, answer),
+      env.DB.prepare("INSERT OR REPLACE INTO nights (member_id, night, answer, set_by) VALUES (?, ?, ?, 'self')").bind(me, night, answer),
     ),
-    env.DB.prepare('UPDATE people SET arrival_choice = ?, nights_confirmed = 1 WHERE id = ?').bind(choiceToStore(choice), me),
+    env.DB.prepare('UPDATE members SET arrival_choice = ?, nights_confirmed = 1 WHERE id = ?').bind(choice, me),
   ]);
   return json({ ok: true });
 }
@@ -245,45 +265,45 @@ async function savePrefs(request: Request, env: Env, me: string): Promise<Respon
   if (!oneOf(SHARING, body.sharing)) throw new Problem(400, 'Choose how you want to share.', { sharing: 'Choose one.' });
   const note = typeof body.note === 'string' ? body.note.normalize('NFC').trim() : '';
   if (note.length > MAX_NOTE) throw new Problem(400, `Keep the note under ${MAX_NOTE} characters.`, { note: 'Too long.' });
-  await env.DB.prepare('INSERT OR REPLACE INTO prefs (person_id, sharing, note, passport, visa, phuket_flight, arrival_card) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.prepare('INSERT OR REPLACE INTO prefs (member_id, sharing, note, passport, visa, phuket_flight, arrival_card) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(me, body.sharing!, note, ...[body.passport, body.visa, body.phuketFlight, body.arrivalCard].map((ticked) => (ticked === true ? 1 : 0)))
     .run();
   return json({ ok: true });
 }
 
-async function saveVote(request: Request, env: Env, me: string): Promise<Response> {
+async function saveVote(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const body = await readJson<{ stayId: string; value: VoteValue | null }>(request);
   const value = body.value ?? null;
   if (typeof body.stayId !== 'string' || (value !== null && !oneOf(VOTES, value))) refuse();
-  const stay = await env.DB.prepare('SELECT city FROM stays WHERE id = ?').bind(body.stayId!).first<{ city: CityId }>();
+  const stay = await env.DB.prepare('SELECT city FROM stays WHERE id = ? AND trip_id = ?').bind(body.stayId!, trip.id).first<{ city: CityId }>();
   if (!stay) throw new Problem(404, 'That stay is not on the list any more. Refresh the page.');
-  const stop = await env.DB.prepare('SELECT booked_count FROM stops WHERE city = ?').bind(stay.city).first<{ booked_count: number | null }>();
-  if (stop?.booked_count != null) throw new Problem(409, `${stopFor(PLAN, stay.city).name} is booked, so voting has closed.`);
+  const stop = await env.DB.prepare('SELECT booked_count FROM stops WHERE trip_id = ? AND city = ?').bind(trip.id, stay.city).first<{ booked_count: number | null }>();
+  if (stop?.booked_count != null) throw new Problem(409, `${stopFor(trip.plan, stay.city).name} is booked, so voting has closed.`);
   if (value === null) {
-    await env.DB.prepare('DELETE FROM votes WHERE person_id = ? AND stay_id = ?').bind(me, body.stayId!).run();
+    await env.DB.prepare('DELETE FROM votes WHERE member_id = ? AND stay_id = ?').bind(me, body.stayId!).run();
     return json({ ok: true });
   }
-  const nights = nightsOf(stopFor(PLAN, stay.city));
-  const person = (await loadTraveller(env.DB, PLAN, me))!;
+  const nights = nightsOf(stopFor(trip.plan, stay.city));
+  const person = (await loadTraveller(env.DB, trip, me))!;
   if (!person.approved) throw new Problem(403, 'You can vote once an admin has approved you.');
-  if (!planFor(PLAN, person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
-    throw new Problem(403, `You're not staying in ${stopFor(PLAN, stay.city).name}, so this one is up to the others.`);
+  if (!planFor(trip.plan, person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
+    throw new Problem(403, `You're not staying in ${stopFor(trip.plan, stay.city).name}, so this one is up to the others.`);
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO votes (person_id, stay_id, value) VALUES (?, ?, ?)').bind(me, body.stayId!, value).run();
+  await env.DB.prepare('INSERT OR REPLACE INTO votes (trip_id, member_id, stay_id, value) VALUES (?, ?, ?, ?)').bind(trip.id, me, body.stayId!, value).run();
   return json({ ok: true });
 }
 
 // ---------- Admins ----------
 
-async function saveStop(request: Request, env: Env, me: string, city: string): Promise<Response> {
-  if (!oneOf(CITIES, city)) refuse();
+async function saveStop(request: Request, env: Env, trip: Trip, me: string, city: string): Promise<Response> {
+  if (!isPlace(trip.plan, city)) refuse();
   const body = await readJson<{ startCount: number; bookedBy: string | null; chosenStayId: string | null; bookedCount: number | null }>(request);
   const count = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_PEOPLE;
   const changes: D1PreparedStatement[] = [];
   const done: string[] = [];
-  const place = stopFor(PLAN, city as CityId).name;
+  const place = stopFor(trip.plan, city).name;
   const set = (column: 'start_count' | 'booked_by' | 'chosen_stay_id' | 'booked_count', value: string | number | null) =>
-    changes.push(env.DB.prepare(`UPDATE stops SET ${column} = ? WHERE city = ?`).bind(value, city));
+    changes.push(env.DB.prepare(`UPDATE stops SET ${column} = ? WHERE trip_id = ? AND city = ?`).bind(value, trip.id, city));
 
   if (body.startCount !== undefined) {
     set('start_count', count(body.startCount) ? body.startCount : refuse());
@@ -296,24 +316,24 @@ async function saveStop(request: Request, env: Env, me: string, city: string): P
     else if (body.chosenStayId === undefined) done.push(`marked ${place} as not booked`);
   }
   if (body.bookedBy !== undefined) {
-    const known = body.bookedBy === null ? { name: 'nobody' } : await env.DB.prepare('SELECT name FROM people WHERE id = ? AND approved = 1').bind(body.bookedBy).first<{ name: string }>();
+    const known = body.bookedBy === null ? { name: 'nobody' } : await env.DB.prepare('SELECT name FROM members WHERE id = ? AND trip_id = ? AND approved = 1').bind(body.bookedBy, trip.id).first<{ name: string }>();
     set('booked_by', known ? body.bookedBy : refuse());
     done.push(`chose ${known!.name} to book ${place}`);
   }
   if (body.chosenStayId !== undefined) {
-    const known = body.chosenStayId === null ? { name: 'no stay' } : await env.DB.prepare('SELECT name FROM stays WHERE id = ? AND city = ?').bind(body.chosenStayId, city).first<{ name: string }>();
+    const known = body.chosenStayId === null ? { name: 'no stay' } : await env.DB.prepare('SELECT name FROM stays WHERE id = ? AND trip_id = ? AND city = ?').bind(body.chosenStayId, trip.id, city).first<{ name: string }>();
     set('chosen_stay_id', known ? body.chosenStayId : refuse());
     done.push(`chose ${known!.name} for ${place}`);
   }
   if (changes.length === 0) refuse();
   await env.DB.batch(changes);
-  await log(env, me, listOf(done));
+  await log(env, trip, me, listOf(done));
   return json({ ok: true });
 }
 
 /** The details people need once a stay is booked. */
-async function saveBooking(request: Request, env: Env, me: string, city: string): Promise<Response> {
-  if (!oneOf(CITIES, city)) refuse();
+async function saveBooking(request: Request, env: Env, trip: Trip, me: string, city: string): Promise<Response> {
+  if (!isPlace(trip.plan, city)) refuse();
   const body = await readJson<Booking>(request);
   const text = (value: unknown, longest: number) => (typeof value === 'string' && value.trim() !== '' ? value.normalize('NFC').trim().slice(0, longest) : null);
   const booking: Booking = {
@@ -332,175 +352,183 @@ async function saveBooking(request: Request, env: Env, me: string, city: string)
   if (booking.checkIn !== null && !isTime(booking.checkIn)) fields.checkIn = 'Use a time such as 15:00.';
   if (booking.checkOut !== null && !isTime(booking.checkOut)) fields.checkOut = 'Use a time such as 11:00.';
   if (Object.keys(fields).length > 0) throw new Problem(400, 'Check the highlighted details.', fields);
-  await env.DB.prepare('UPDATE stops SET paid_paise = ?, join_url = ?, address = ?, check_in = ?, check_out = ?, house_note = ? WHERE city = ?')
-    .bind(booking.paidPaise, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, city)
+  await env.DB.prepare('UPDATE stops SET paid_minor = ?, join_url = ?, address = ?, check_in = ?, check_out = ?, house_note = ? WHERE trip_id = ? AND city = ?')
+    .bind(booking.paidPaise, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, trip.id, city)
     .run();
-  await log(env, me, `changed the booking details for ${stopFor(PLAN, city as CityId).name}`);
+  await log(env, trip, me, `changed the booking details for ${stopFor(trip.plan, city).name}`);
   return json({ ok: true });
 }
 
 /** Takes someone off a city, or puts them back. */
-async function saveGoing(request: Request, env: Env, me: string): Promise<Response> {
+async function saveGoing(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const body = await readJson<{ personId: string; city: CityId; going: boolean }>(request);
-  if (typeof body.personId !== 'string' || !oneOf(CITIES, body.city) || typeof body.going !== 'boolean') refuse();
-  const person = await loadTraveller(env.DB, PLAN, body.personId!);
+  if (typeof body.personId !== 'string' || !isPlace(trip.plan, body.city) || typeof body.going !== 'boolean') refuse();
+  const person = await loadTraveller(env.DB, trip, body.personId!);
   if (!person) throw new Problem(404, 'That person is not on the list any more.');
-  const nights = nightsOf(stopFor(PLAN, body.city!));
+  const nights = nightsOf(stopFor(trip.plan, body.city!));
   const put = (night: string, answer: Need) =>
-    env.DB.prepare("INSERT OR REPLACE INTO nights (person_id, night, answer, set_by) VALUES (?, ?, ?, 'organiser')").bind(person.id, night, answer);
+    env.DB.prepare("INSERT OR REPLACE INTO nights (member_id, night, answer, set_by) VALUES (?, ?, ?, 'organiser')").bind(person.id, night, answer);
 
   if (!body.going) {
     // Only the nights they would have been there: nights before landing or after leaving stay as they are.
-    const there = planFor(PLAN, person).nights.filter((n) => nights.includes(n.night) && n.need !== 'out');
+    const there = planFor(trip.plan, person).nights.filter((n) => nights.includes(n.night) && n.need !== 'out');
     if (there.length > 0) await env.DB.batch(there.map((n) => put(n.night, 'out')));
   } else {
     const without: Traveller = { ...person, answers: person.answers.filter((a) => !(a.by === 'organiser' && nights.includes(a.night))) };
-    const plan = planFor(PLAN, without).nights.filter((n) => nights.includes(n.night));
+    const plan = planFor(trip.plan, without).nights.filter((n) => nights.includes(n.night));
     await env.DB.batch([
-      env.DB.prepare(`DELETE FROM nights WHERE person_id = ? AND set_by = 'organiser' AND night IN (${nights.map(() => '?').join(', ')})`).bind(person.id, ...nights),
+      env.DB.prepare(`DELETE FROM nights WHERE member_id = ? AND set_by = 'organiser' AND night IN (${nights.map(() => '?').join(', ')})`).bind(person.id, ...nights),
       // If they had said "out" themselves, the admin is overruling that.
       ...plan.filter((n) => n.need === 'out' && n.why === 'answer').map((n) => put(n.night, 'in')),
     ]);
   }
-  await log(env, me, `marked ${person.name} as ${body.going ? 'coming' : 'not coming'} to ${stopFor(PLAN, body.city!).name}`);
+  await log(env, trip, me, `marked ${person.name} as ${body.going ? 'coming' : 'not coming'} to ${stopFor(trip.plan, body.city!).name}`);
   return json({ ok: true });
 }
 
-/** Clears a PIN and makes the one-time code for choosing the next. The code is only ever shown here. */
-async function resetPin(request: Request, env: Env, me: string): Promise<Response> {
+/** Closes someone's place on this trip and makes the one-time code that opens it again. The code is only ever shown here. */
+async function resetPin(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const { personId } = await readJson<{ personId: string }>(request);
   const id = typeof personId === 'string' ? personId : refuse();
   const code = newResetCode();
-  const done = await env.DB.prepare(
-    `UPDATE people SET pin_mac = NULL, reset_mac = ?, reset_expires = ?, reset_fails = 0, session_version = session_version + 1
-     WHERE id = ? AND (pin_mac IS NOT NULL OR reset_mac IS NOT NULL)`,
-  )
-    .bind(await resetMac(env, id, code), Date.now() + RESET_LASTS, id)
-    .run();
-  if (done.meta.changes !== 1) throw new Problem(404, 'That person has no PIN to reset. Refresh the page.');
-  await log(env, me, `reset ${await nameOf(env, id)}'s PIN`);
+  const [done] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE members SET profile_id = NULL, reset_mac = ?, reset_expires = ?, reset_fails = 0, old_session = NULL
+       WHERE id = ? AND trip_id = ? AND (profile_id IS NOT NULL OR reset_mac IS NOT NULL)`,
+    ).bind(await resetMac(env, id, code), Date.now() + RESET_LASTS, id, trip.id),
+    env.DB.prepare('DELETE FROM phone_members WHERE member_id IN (SELECT id FROM members WHERE id = ? AND trip_id = ?)').bind(id, trip.id),
+    tidyProfiles(env),
+  ]);
+  if (done!.meta.changes !== 1) throw new Problem(404, 'That person has no PIN to reset. Refresh the page.');
+  await log(env, trip, me, `reset ${await nameOf(env, trip, id)}'s PIN`);
   return json({ code });
 }
 
-async function approve(request: Request, env: Env, me: string): Promise<Response> {
+async function approve(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const { personId } = await readJson<{ personId: string }>(request);
-  const done = await env.DB.prepare('UPDATE people SET approved = 1 WHERE id = ? RETURNING name').bind(typeof personId === 'string' ? personId : refuse()).first<{ name: string }>();
+  const done = await env.DB.prepare('UPDATE members SET approved = 1 WHERE id = ? AND trip_id = ? RETURNING name').bind(typeof personId === 'string' ? personId : refuse(), trip.id).first<{ name: string }>();
   if (!done) throw new Problem(404, 'That person is not on the list any more.');
-  await log(env, me, `approved ${done.name}`);
+  await log(env, trip, me, `approved ${done.name}`);
   return json({ ok: true });
 }
 
-async function removePerson(env: Env, me: string, id: string): Promise<Response> {
-  const row = await env.DB.prepare('SELECT name, sheet_land_date FROM people WHERE id = ?').bind(id).first<{ name: string; sheet_land_date: string | null }>();
+async function removePerson(env: Env, trip: Trip, me: string, id: string): Promise<Response> {
+  const row = await env.DB.prepare('SELECT name, sheet_land_date FROM members WHERE id = ? AND trip_id = ?').bind(id, trip.id).first<{ name: string; sheet_land_date: string | null }>();
   if (!row) throw new Problem(404, 'That person is not on the list any more.');
   if (row.sheet_land_date) throw new Problem(409, 'They are on the original sheet. Take them off each city instead.');
   // Otherwise removing a person could leave the trip with no admin.
   const isAdminToo = new Problem(409, `${row.name} is an admin. Remove them as an admin first.`);
   if (await isListed(env, id)) throw isAdminToo;
   await removeAllTickets(env, id);
-  const gone = await env.DB.prepare('DELETE FROM people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM admins WHERE person_id = ?1)').bind(id).run();
-  if (gone.meta.changes < 1) throw isAdminToo;
-  await log(env, me, `removed ${row.name} from the trip`);
+  const [gone] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM members WHERE id = ?1 AND trip_id = ?2 AND NOT EXISTS (SELECT 1 FROM admins WHERE member_id = ?1)').bind(id, trip.id),
+    // The safety copy from before this site held several trips goes too.
+    env.DB.prepare('DELETE FROM old_people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM members WHERE id = ?1)').bind(id),
+    tidyProfiles(env),
+  ]);
+  if (gone!.meta.changes < 1) throw isAdminToo;
+  await log(env, trip, me, `removed ${row.name} from the trip`);
   return json({ ok: true });
 }
 
-async function saveQuote(request: Request, env: Env, me: string, stayId: string): Promise<Response> {
+async function saveQuote(request: Request, env: Env, trip: Trip, me: string, stayId: string): Promise<Response> {
   const { quote } = await readJson<{ quote: number | null }>(request);
   if (quote !== null && !(Number.isSafeInteger(quote) && quote! > 0 && quote! <= 100_000_000)) {
     throw new Problem(400, 'Type the total price in baht, such as 27,315.', { quote: 'Type an amount in baht.' });
   }
-  const done = await env.DB.prepare('UPDATE stays SET quote_satang = ? WHERE id = ? RETURNING name').bind(quote, stayId).first<{ name: string }>();
+  const done = await env.DB.prepare('UPDATE stays SET quote_minor = ? WHERE id = ? AND trip_id = ? RETURNING name').bind(quote, stayId, trip.id).first<{ name: string }>();
   if (!done) throw new Problem(404, 'That stay is not on the list any more.');
-  await log(env, me, `${quote === null ? 'cleared' : 'typed in'} the quote for ${done.name}`);
+  await log(env, trip, me, `${quote === null ? 'cleared' : 'typed in'} the quote for ${done.name}`);
   return json({ ok: true });
 }
 
-async function saveDates(request: Request, env: Env, me: string): Promise<Response> {
+async function saveDates(request: Request, env: Env, trip: Trip, me: string): Promise<Response> {
   const { replyBy, bookBy } = await readJson<{ replyBy: string; bookBy: string }>(request);
   if (!isDate(replyBy ?? '') || !isDate(bookBy ?? '')) throw new Problem(400, 'Pick both dates.');
   if (bookBy! < replyBy!) throw new Problem(400, 'The booking date should be after the reply date.', { bookBy: 'Pick a later date.' });
-  const put = (key: string, value: string) => env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, value);
-  await env.DB.batch([put('reply_by', replyBy!), put('book_by', bookBy!)]);
-  await log(env, me, 'changed the deadlines');
+  await env.DB.prepare('UPDATE trips SET reply_by = ?, book_by = ? WHERE id = ?').bind(replyBy!, bookBy!, trip.id).run();
+  await log(env, trip, me, 'changed the deadlines');
   return json({ ok: true });
 }
 
 // ---------- Routing ----------
 
-async function readTrip(env: Env, ctx: ExecutionContext, me: string | null, admin: boolean, owner: boolean): Promise<Response> {
-  const { settings, ...trip } = await loadTrip(env.DB, PLAN, me, admin);
-  const [replyBy, bookBy] = [settings.get('reply_by'), settings.get('book_by')];
-  // A new live database starts empty, so nobody's real site opens with the made-up demo.
-  if (!replyBy || !bookBy) throw new Problem(503, 'This site is running, but it has no trip in it yet. The setup guide says how to add one.');
-  const state: TripState = {
-    ...trip,
-    plan: PLAN,
-    replyBy,
-    bookBy,
-    rate: currentRate(env, ctx, settings),
-    me,
-    admin,
-    owner,
-  };
+async function readTrip(env: Env, ctx: ExecutionContext, trip: Trip, { me, admin }: Visitor, owner: boolean): Promise<Response> {
+  const [rows, rate] = await Promise.all([loadTrip(env.DB, trip, me, admin), currentRate(env, ctx)]);
+  const state: TripState = { ...rows, plan: trip.plan, replyBy: trip.replyBy, bookBy: trip.bookBy, rate, me, admin, owner };
   return json(state);
 }
 
 async function api(request: Request, env: Env, ctx: ExecutionContext, path: string[]): Promise<Response> {
-  // A header, not a cookie, so another website can never make these calls for someone.
-  const code = request.headers.get('X-Trip-Code') ?? '';
-  const [route, id, extra] = path;
-  const method = request.method;
-
-  // Tickets open in a new tab, which cannot send the header. They check who is asking instead.
-  if (route === 'tickets' && method === 'GET' && id) {
-    const asker = await readPerson(request, env);
-    return openTicket(env, id, asker, await isAdmin(request, env, asker));
+  // Tickets open in a new tab, which cannot send the header. The ticket's own trip decides who may see it.
+  if (path[0] === 'tickets' && request.method === 'GET' && path[1]) {
+    const tripId = await tripOfTicket(env, path[1]);
+    const { me, admin } = await whoIsThis(request, env, tripId ?? '');
+    return openTicket(env, path[1], tripId, me, admin);
   }
-  if (!(await sameSecret(code, env.GROUP_CODE))) throw new Problem(401, 'This page needs the group link. Ask whoever sent it to you.');
+  // A header, not a cookie, so another website can never make these calls for someone.
+  const trip = await openTrip(env, request.headers.get('X-Trip-Code') ?? '');
+  const visitor = await whoIsThis(request, env, trip.id);
+  let reply: Response;
+  try {
+    reply = await route(request, env, ctx, path, trip, visitor);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    reply = refusal(error);
+  }
+  for (const line of visitor.cookies) reply.headers.append('Set-Cookie', line);
+  return reply;
+}
 
-  const me = await readPerson(request, env);
-  const [admin, owner] = await Promise.all([isAdmin(request, env, me), isOwner(request, env)]);
-  if (route === 'trip' && method === 'GET') return readTrip(env, ctx, me, admin, owner);
-  if (route === 'claim' && method === 'POST') return claim(request, env, owner);
-  if (route === 'leave' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': clearPersonCookie(request) });
+async function route(request: Request, env: Env, ctx: ExecutionContext, [area, id, extra]: string[], trip: Trip, visitor: Visitor): Promise<Response> {
+  const method = request.method;
+  const { me, admin, phone } = visitor;
+  const owner = await isOwner(request, env);
+  if (area === 'trip' && method === 'GET') return readTrip(env, ctx, trip, visitor, owner);
+  if (area === 'claim' && method === 'POST') return claim(request, env, trip, visitor, owner);
+  if (area === 'leave' && method === 'POST') {
+    if (phone) await signOut(env, trip.id, phone).run();
+    return json({ ok: true });
+  }
 
-  if (route === 'become-admin' && method === 'POST') {
-    if (!me) throw new Problem(401, 'Pick your name and enter your PIN first.');
+  if (area === 'become-admin' && method === 'POST') {
+    if (!me || !phone) throw new Problem(401, 'Pick your name and enter your PIN first.');
+    const who: Member = { ...visitor, me, phone };
     if (!id) {
       if (!owner) throw new Problem(403, "Open the owner's link again. It works for an hour at a time.");
-      return becomeAdmin(request, env, me);
+      return becomeAdmin(request, env, trip, who);
     }
-    if (id === 'accept') return acceptInvite(request, env, me);
+    if (id === 'accept') return acceptInvite(request, env, trip, who);
   }
 
-  if (route === 'organise') {
+  if (area === 'organise') {
     if (!admin || !me) throw new Problem(403, 'Only an admin can do that.');
-    if (id === 'stops' && extra && method === 'PUT') return saveStop(request, env, me, extra);
-    if (id === 'booking' && extra && method === 'PUT') return saveBooking(request, env, me, extra);
-    if (id === 'going' && method === 'PUT') return saveGoing(request, env, me);
-    if (id === 'pin-reset' && method === 'POST') return resetPin(request, env, me);
-    if (id === 'approve' && method === 'POST') return approve(request, env, me);
-    if (id === 'people' && extra && method === 'DELETE') return removePerson(env, me, extra);
-    if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, me, extra);
-    if (id === 'dates' && method === 'PUT') return saveDates(request, env, me);
-    if (id === 'activity' && method === 'GET') return json(await recentActivity(env));
-    if (id === 'admins' && method === 'POST' && !extra) return json(await inviteAdmin(request, env, me));
+    if (id === 'stops' && extra && method === 'PUT') return saveStop(request, env, trip, me, extra);
+    if (id === 'booking' && extra && method === 'PUT') return saveBooking(request, env, trip, me, extra);
+    if (id === 'going' && method === 'PUT') return saveGoing(request, env, trip, me);
+    if (id === 'pin-reset' && method === 'POST') return resetPin(request, env, trip, me);
+    if (id === 'approve' && method === 'POST') return approve(request, env, trip, me);
+    if (id === 'people' && extra && method === 'DELETE') return removePerson(env, trip, me, extra);
+    if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, trip, me, extra);
+    if (id === 'dates' && method === 'PUT') return saveDates(request, env, trip, me);
+    if (id === 'activity' && method === 'GET') return json(await recentActivity(env, trip));
+    if (id === 'admins' && method === 'POST' && !extra) return json(await inviteAdmin(request, env, trip, me));
     if (id === 'admins' && method === 'DELETE' && extra) {
-      await removeAdmin(env, me, extra);
+      await removeAdmin(env, trip, me, extra);
       return json({ ok: true });
     }
   }
 
-  if (route === 'me' || route === 'tickets') {
+  if (area === 'me' || area === 'tickets') {
     if (!me) throw new Problem(401, 'Pick your name and enter your PIN first.');
-    if (route === 'me' && method === 'PUT') {
-      if (id === 'flights') return saveFlights(request, env, me);
-      if (id === 'nights') return saveNights(request, env, me);
+    if (area === 'me' && method === 'PUT') {
+      if (id === 'flights') return saveFlights(request, env, trip, me);
+      if (id === 'nights') return saveNights(request, env, trip, me);
       if (id === 'prefs') return savePrefs(request, env, me);
-      if (id === 'vote') return saveVote(request, env, me);
+      if (id === 'vote') return saveVote(request, env, trip, me);
     }
-    if (route === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, PLAN, me), 201);
-    if (route === 'tickets' && method === 'DELETE' && id) {
+    if (area === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, trip.plan, me), 201);
+    if (area === 'tickets' && method === 'DELETE' && id) {
       await removeTicket(env, id, me);
       return json({ ok: true });
     }
@@ -541,10 +569,7 @@ export default {
       }
       return await page(env, url);
     } catch (error) {
-      if (error instanceof Problem) {
-        const body: ApiProblem = { error: error.message, ...(error.fields ? { fields: error.fields } : {}) };
-        return json(body, error.status);
-      }
+      if (error instanceof Problem) return refusal(error);
       console.error('Unexpected problem', error instanceof Error ? error.stack : error);
       return json({ error: 'Something went wrong on our side. Try again in a moment.' } satisfies ApiProblem, 500);
     }

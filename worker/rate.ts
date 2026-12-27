@@ -23,8 +23,9 @@ async function refresh(env: Env, previous: StoredRate): Promise<void> {
 }
 
 /** The last known rate, refreshed in the background when it is getting old. */
-export function currentRate(env: Env, ctx: ExecutionContext, settings: Map<string, string>): Rate {
-  const stored = JSON.parse(settings.get('rate')!) as StoredRate;
+export async function currentRate(env: Env, ctx: ExecutionContext): Promise<Rate> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'rate'").first<{ value: string }>();
+  const stored = JSON.parse(row!.value) as StoredRate;
   if (Date.now() - stored.fetchedAt > REFRESH_AFTER) ctx.waitUntil(refresh(env, stored));
   return { inrPerThbE4: stored.inrPerThbE4, date: stored.date };
 }

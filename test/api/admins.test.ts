@@ -214,7 +214,7 @@ describe('the list of changes', () => {
     const boss = await admin();
     await boss.call('PUT', '/api/organise/stops/pattaya', { startCount: -1 });
     expect(await activity(boss)).toHaveLength(1);
-    await env.DB.batch(Array.from({ length: 220 }, (_, i) => env.DB.prepare('INSERT INTO activity (at, who, what) VALUES (1, ?, ?)').bind('Priya', `change ${i}`)));
+    await env.DB.batch(Array.from({ length: 220 }, (_, i) => env.DB.prepare("INSERT INTO activity (trip_id, at, who, what) VALUES ('first', 1, ?, ?)").bind('Priya', `change ${i}`)));
     await boss.call('PUT', '/api/organise/stops/pattaya', { startCount: 6 });
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM activity').first<{ n: number }>())!.n).toBe(200);
     expect(await activity(boss)).toHaveLength(50);

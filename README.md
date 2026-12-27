@@ -98,7 +98,7 @@ There are no accounts, emails or passwords. There are two secret links, a PIN ea
 | | How it works | What it allows |
 | --- | --- | --- |
 | **Group link** `/t/<GROUP_CODE>` | The browser remembers the code and sends it with API calls. | See names, travel times, nights, stays and votes. Pick a name. |
-| **Name and PIN** | The first person to pick a name sets its PIN. A signed cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
+| **Name and PIN** | The first person to pick a name sets its PIN. A cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
 | **Owner's link** `/o/<ORGANISER_CODE>` | For whoever hosts the site. It works for an hour after you open it. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
 | **Admin link** | An admin makes it for one named person. It works once, for 48 hours, and only when that person is signed in. | Become an admin on that device: see everyone's details and tickets, and use the Organise tab. |
 
@@ -113,7 +113,7 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 
 ## Limits
 
-- **One trip per site.** There is no page for creating trips. A second trip needs its own copy, database and ticket store.
+- **One trip per site, for now.** The database can hold several and keeps them apart, but there is no page for creating one yet.
 - **Places and dates are set in code.** Most are in one file, `shared/demo.ts`. The rest are [listed here](docs/ARCHITECTURE.md#where-to-change-what).
 - **Thailand-specific rules.** These are the checklist, transfer times, places nearby and emergency numbers.
 - **Baht and rupees only.** The visa hint is written for Indian passports, and the budget is in baht.

@@ -26,7 +26,8 @@ export async function seed(data: SeedData = DATA): Promise<void> {
 
 /** Starts a test from a clean database. */
 export async function reset(): Promise<void> {
-  const tables = ['activity', 'admin_invites', 'admins', 'tickets', 'votes', 'stops', 'stay_rates', 'stays', 'prefs', 'nights', 'flights', 'people', 'settings'];
+  // Everything else goes with its trip.
+  const tables = ['trips', 'profiles', 'phones', 'settings'];
   await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await seed();
   // A fresh rate, so tests never call the real exchange-rate service.

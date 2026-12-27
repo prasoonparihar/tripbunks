@@ -18,11 +18,11 @@ const sql = (command: string): unknown =>
 it('fills an empty database once, then leaves it alone', () => {
   run('npx', 'wrangler', 'd1', 'migrations', 'apply', 'DB');
   run('node', 'scripts/seed.mjs');
-  expect(sql('SELECT COUNT(*) AS n FROM people')).toEqual([{ n: 8 }]);
+  expect(sql('SELECT COUNT(*) AS n FROM members')).toEqual([{ n: 8 }]);
 
   // A stay the seed file doesn't have, with a vote on it.
   sql("UPDATE stays SET id = 'our-own' WHERE id = (SELECT MIN(id) FROM stays)");
-  sql("INSERT INTO votes (person_id, stay_id, value) VALUES ('asha', 'our-own', 'love')");
+  sql("INSERT INTO votes (trip_id, member_id, stay_id, value) VALUES ('first', 'asha', 'our-own', 'love')");
   expect(run('node', 'scripts/seed.mjs')).toContain('already has 8 people, so nothing was changed');
   expect(sql('SELECT stay_id FROM votes')).toEqual([{ stay_id: 'our-own' }]);
 }, 90_000);

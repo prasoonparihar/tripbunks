@@ -72,7 +72,7 @@ describe('names and PINs', () => {
     expect(locked.status).toBe(423);
     expect(locked.body.error).toContain('15 minutes');
     // Fifteen minutes later.
-    await env.DB.prepare("UPDATE people SET locked_until = ? WHERE id = 'vikram'").bind(Date.now() - 1).run();
+    await env.DB.prepare("UPDATE members SET locked_until = ? WHERE id = 'vikram'").bind(Date.now() - 1).run();
     expect((await guesser.claim('vikram', '4821')).status).toBe(200);
   });
 
@@ -102,17 +102,19 @@ describe('names and PINs', () => {
   it('never sends a PIN, or anything made from one, to a phone', async () => {
     await signedIn('asha', '4821');
     const text = JSON.stringify(await (await admin()).trip());
-    const row = await env.DB.prepare("SELECT pin_mac FROM people WHERE id = 'asha'").first<{ pin_mac: string }>();
+    const row = await env.DB.prepare("SELECT pin_mac FROM profiles WHERE name = 'Asha'").first<{ pin_mac: string }>();
     expect(row!.pin_mac).toMatch(/^[0-9a-f]{64}$/);
     expect(text).not.toContain(row!.pin_mac);
     expect(text).not.toMatch(/pin_|4821/);
   });
 
-  it('refuses a cookie that was changed to someone else', async () => {
+  it('refuses a cookie that was changed or made up, and keeps no copy of a real one', async () => {
     const reply = await new Phone().claim('asha');
     const cookie = reply.headers.getSetCookie()[0]!.split(';')[0]!;
-    const forged = await new Phone().raw('GET', '/api/trip', undefined, { Cookie: cookie.replace('asha', 'maya') });
-    expect(((await forged.json()) as { me: string | null }).me).toBeNull();
+    expect(cookie).toMatch(/^trip_phone=[0-9a-f]{64}$/);
+    const asked = async (Cookie: string) => ((await (await new Phone().raw('GET', '/api/trip', undefined, { Cookie })).json()) as { me: string | null }).me;
+    const { id } = (await env.DB.prepare('SELECT id FROM phones').first<{ id: string }>())!;
+    expect([await asked(cookie), await asked(`trip_phone=${id}`), await asked(`${cookie.slice(0, -1)}${cookie.endsWith('0') ? '1' : '0'}`)]).toEqual(['asha', null, null]);
   });
 
   it('signs out', async () => {

@@ -71,17 +71,17 @@ sequenceDiagram
   F->>W: POST /api/claim with name and PIN
   alt Nobody has claimed the name
     W->>D: Store the PIN as a keyed hash
-    W-->>F: Signed cookie trip_me
+    W-->>F: Cookie trip_phone
   else Name is claimed
     W->>D: Use up one of 5 tries, then compare
     W-->>F: Cookie, or 403, or 423 when locked
   else PIN was reset
     F->>W: Also send an admin's one-time code
     W->>D: Check the code, store the new PIN
-    W-->>F: Signed cookie trip_me
+    W-->>F: Cookie trip_phone
   else Name is new
     W->>D: Add the person, waiting for approval
-    W-->>F: Signed cookie trip_me
+    W-->>F: Cookie trip_phone
   end
 
   Note over O,D: Becoming an admin
@@ -95,7 +95,7 @@ sequenceDiagram
     W->>D: Use up the link, if it is for this person
   end
   W->>D: Add to admins
-  W-->>O: Signed cookie trip_admin
+  W->>D: Mark this phone as an admin's
   O->>W: PUT /api/organise/... with header and cookie
   W->>D: Save the change
 ```
@@ -118,11 +118,13 @@ More details:
 - The site keeps the group code in the browser's local storage, so the bare address works on the next visit.
 - If any of the three secrets is missing, too short or still a "change me" placeholder, the Worker answers every request it handles with 503. The shortest lengths are in `worker/auth.ts`.
 - Five wrong PINs lock a name for 15 minutes, then 1, 6 and 24 hours in later rounds. A correct PIN starts again from the beginning.
-- Resetting a PIN raises the person's `session_version`, so cookies with the old version stop working. The one-time code lasts 48 hours and allows 10 tries. It works even while the name is locked.
-- An admin needs two cookies: `trip_me` and a `trip_admin` for the same person. A PIN gives only the first. `trip_admin` holds a random key from the `admins` table, so removing someone ends it on every device, and adding them again does not bring it back.
+- `trip_phone` holds a long random number and nothing else. The database keeps only a keyed hash of it, with the trips that phone may open and who it is on each.
+- Resetting a PIN closes that place on that trip, on every phone. The one-time code lasts 48 hours and allows 10 tries, and works even while the name is locked. Whoever uses it gets a new profile with that one trip. The older profile keeps its PIN and its other trips, so an admin of one trip can never reach another.
+- A PIN alone never makes someone an admin. The phone also needs the key from the `admins` table, which it gets from the owner's link or a one-time link. Removing someone ends it on every device, and adding them again does not bring it back.
 - The code in a one-time admin link comes after the `#`, so it is not sent to the server or to link previews when the page is opened. The database keeps only a keyed hash. Links made by an admin stop working when that admin is removed.
 - The `trip_owner` cookie lasts an hour and is signed over `ORGANISER_CODE`. It also lets its holder replace a PIN, because otherwise a lone admin who forgot theirs could never get back in.
-- Sign-in cookies last until the fixed date `SESSION_ENDS` in `worker/auth.ts`. The end date is signed into the cookie. After it, nobody can stay signed in.
+- A phone stays signed in for 180 days after it was last used (`PHONE_LASTS` in `worker/phones.ts`). The server checks this too.
+- A trip's group link can also be `/t/TRIP-SIGNATURE`. The signature is worked out from the trip's id and link version, so it is never stored. `GROUP_CODE` opens the first trip.
 
 ## Adding a ticket
 
@@ -169,140 +171,50 @@ sequenceDiagram
 
 ## Database
 
-`migrations/` creates these tables. Dates are `YYYY-MM-DD` and times `HH:MM`, both Thai local time.
+`migrations/` creates these tables. Dates are `YYYY-MM-DD` and times `HH:MM`, both local time where the trip is.
 
 ```mermaid
 erDiagram
-  people ||--o{ flights : "confirms"
-  people ||--o{ nights : "answers"
-  people ||--o| prefs : "has"
-  people ||--o{ tickets : "adds"
-  people ||--o{ votes : "casts"
-  people |o--o{ stops : "books"
-  stays ||--o{ votes : "receives"
-  people ||--o| admins : "may be"
-  people ||--o| admin_invites : "may be invited by"
+  trips ||--o{ members : "has"
+  trips ||--o{ stops : "has"
+  trips ||--o{ activity : "lists"
+  profiles |o--o{ members : "is, on each trip"
+  phones ||--o{ phone_members : "opens"
+  members ||--o{ phone_members : "signed in on"
+  members ||--o{ flights : "confirms"
+  members ||--o{ nights : "answers"
+  members ||--o| prefs : "has"
+  members ||--o{ tickets : "adds"
+  members ||--o{ votes : "casts"
+  members |o--o{ stops : "books"
+  members ||--o| admins : "may be"
+  members ||--o| admin_invites : "may be invited by"
+  stops ||--o{ stays : "offers"
   stays ||--o{ stay_rates : "lists"
-  stays |o--o{ stops : "is chosen for"
-
-  people {
-    text id PK
-    text name UK
-    int position
-    text sheet_land_date
-    text sheet_land_time
-    text sheet_leave_date
-    text sheet_leave_time
-    text pin_mac
-    int pin_fails
-    int locked_until
-    int session_version
-    text arrival_choice
-    int nights_confirmed
-    int approved
-    int lock_level
-    text reset_mac
-    int reset_expires
-    int reset_fails
-  }
-  flights {
-    text person_id PK, FK
-    text leg PK "in or out"
-    text date
-    text time
-    text flight_no
-    text airport
-    text source "typed or ticket"
-  }
-  nights {
-    text person_id PK, FK
-    text night PK
-    text answer "in, maybe or out"
-    text set_by "self or organiser"
-  }
-  prefs {
-    text person_id PK, FK
-    text sharing "double, own-bed or own-room"
-    text note
-    int passport
-    int visa
-    int phuket_flight
-    int arrival_card
-  }
-  tickets {
-    text id PK
-    text person_id FK
-    text mime
-    int bytes
-    int added_at
-  }
-  stays {
-    text id PK
-    text city
-    int position
-    text name
-    text area
-    text url
-    int sleeps
-    int double_beds
-    int single_beds
-    text bed_note
-    int min_nights
-    text checked_on
-    text good_to_know "JSON list"
-    text watch_out "JSON list"
-    int quote_satang
-  }
-  stay_rates {
-    text stay_id PK, FK
-    text night PK
-    int amount_satang
-  }
-  stops {
-    text city PK
-    int start_count
-    text booked_by FK
-    text chosen_stay_id FK
-    int booked_count
-    int paid_paise
-    text join_url
-    text address
-    text check_in
-    text check_out
-    text house_note
-  }
-  votes {
-    text person_id PK, FK
-    text stay_id PK, FK
-    text value "love, happy or no"
-  }
-  admins {
-    text person_id PK, FK
-    text key "part of the admin cookie"
-    int added_at
-  }
-  admin_invites {
-    text person_id PK, FK
-    text mac UK "keyed hash of the link's code"
-    text made_by FK
-    int expires
-  }
-  activity {
-    int id PK
-    int at
-    text who
-    text what
-  }
-  settings {
-    text key PK
-    text value
-  }
+  stays ||--o{ votes : "receives"
 ```
 
-- `activity` stands alone too. It copies names in, so it still makes sense after someone is removed, and keeps the newest 200 lines.
-- `settings` stands alone. It holds `reply_by`, `book_by` and `rate`.
+| Table | Holds |
+| --- | --- |
+| `trips` | The plan as JSON (`TripPlan` in `shared/itinerary.ts`), the deadlines, and a version number for the group link |
+| `profiles` | One person: their name and the PIN they use, as a keyed hash |
+| `members` | A person's place on one trip: name there, approval, starting plan, arrival choice, wrong-PIN count, reset code |
+| `phones`, `phone_members` | Each signed-in phone, and the trips it can open. `admin_key` marks the ones where that person is an admin |
+| `flights`, `nights`, `prefs`, `votes`, `tickets` | A member's answers |
+| `stops` | What is decided for each place: "Plan for" number, chosen stay, who books, booking details |
+| `stays`, `stay_rates` | Places to vote on, and their listed prices |
+| `admins`, `admin_invites`, `activity` | Who runs a trip, one-time links, and the newest 200 changes on each trip |
+| `settings` | The exchange rate |
+| `old_*` | A copy of the answers from before a site could hold several trips. Nothing reads it. It is empty on a new site |
+
+Every column is in `migrations/0005_trips.sql`.
+
+- **One site can hold several trips.** The site has no page for making a second one yet.
+- **Every query is limited to one trip.** `openTrip` in `worker/trips.ts` finds the trip from the group link, and every route gets it from there. An id from another trip gets the same answer as one that does not exist. `test/api/isolation.test.ts` checks this with two trips.
+- The database itself refuses a vote by someone on one trip for a stay on another.
+- `activity` copies names in, so it still makes sense after someone is removed.
 - The `sheet_*` columns hold the plan you start with, from `seed/trip.json`. The site never changes them. People who add themselves have none.
-- Ticket files are in KV under `ticket:<id>`. KV deletes them on the date set in `worker/tickets.ts`. The rows in `tickets` stay.
+- Ticket files are in KV under `ticket:<id>`. KV deletes them a week after the trip. The rows in `tickets` stay.
 - Deleting a person deletes their flights, nights, preferences, votes and ticket rows. The admin route also deletes their files from KV.
 
 ## From answers to beds and costs
@@ -311,19 +223,19 @@ Nothing below is stored. The browser works it out from the trip data each time, 
 
 ```mermaid
 flowchart TD
-  sheet["Starting plan<br/>people.sheet_*"] --> believed
+  sheet["Starting plan<br/>members.sheet_*"] --> believed
   confirmed["Confirmed flights<br/>flights"] -->|"wins over the starting plan"| believed["Flights we believe<br/>currentFlight"]
   believed --> plan["Each person's nights<br/>planFor"]
   own["Night answers<br/>nights, arrival_choice"] -->|"win over flights"| plan
   plan --> heads["Beds per night<br/>headcounts"]
   start["Plan for<br/>stops.start_count"] --> heads
   rates["Listed prices<br/>stay_rates"] --> nightly["Cost of each night<br/>nightlyCosts"]
-  quote["Real quote<br/>stays.quote_satang"] -->|"wins over listed prices"| nightly
+  quote["Real quote<br/>stays.quote_minor"] -->|"wins over listed prices"| nightly
   nightly --> each["Price each on a stay card<br/>stayCost"]
   heads --> each
   plan --> owed["What each person owes<br/>splitStay, sharePaid"]
   nightly --> owed
-  paid["Total really paid<br/>stops.paid_paise"] -->|"wins once typed in"| owed
+  paid["Total really paid<br/>stops.paid_minor"] -->|"wins once typed in"| owed
 ```
 
 **Nights** (`shared/beds.ts`)
@@ -353,7 +265,7 @@ Only approved people sleeping in a city count. Fewest "Not for me" comes first, 
 
 ## API routes
 
-Every route needs the group code in the `X-Trip-Code` header, except opening a ticket. "Signed in" means a valid `trip_me` cookie. "Admin" also needs a valid `trip_admin` cookie.
+Every route needs a trip's group code in the `X-Trip-Code` header, except opening a ticket. "Signed in" and "Admin" mean on that trip, on that phone. The `trip_phone` cookie shows which phone it is.
 
 | Method and path | Who may call it | What it does |
 | --- | --- | --- |
@@ -372,7 +284,7 @@ Every route needs the group code in the `X-Trip-Code` header, except opening a t
 | `PUT /api/organise/stops/:city` | Admin | Set "Plan for", chosen stay, who books, booked count |
 | `PUT /api/organise/booking/:city` | Admin | Save the booking details |
 | `PUT /api/organise/going` | Admin | Take someone off a city, or put them back |
-| `POST /api/organise/pin-reset` | Admin | Clear a PIN, end that person's sessions and return a one-time code |
+| `POST /api/organise/pin-reset` | Admin | Close someone's place on this trip on every phone, and return a one-time code |
 | `POST /api/organise/approve` | Admin | Approve someone who added themselves |
 | `DELETE /api/organise/people/:id` | Admin | Remove someone who is not in the starting plan |
 | `PUT /api/organise/quote/:stayId` | Admin | Save or clear a real quote |
@@ -388,14 +300,14 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | To change | Look in |
 | --- | --- |
 | People, starting plan, stays, listed prices, first deadlines | `seed/trip.json` |
-| Trip name, places, dates, group flight, airports, budget | `shared/demo.ts`. The accepted flight dates follow from it |
-| The set of places | `shared/demo.ts`, `CITIES` in `worker/index.ts`, a new migration for the `CHECK` rules on `stays` and `stops`, photos in `public/photos/` |
+| Trip name, places, dates, group flight, airports, budget | `shared/demo.ts`, before you load the seed. The site then keeps its own copy in `trips.plan` |
+| The set of places | `shared/demo.ts`, `stops` in `seed/trip.json`, photos in `public/photos/` |
 | Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
 | Cost splitting and rounding | `shared/money.ts`, `sharePaid` in `shared/trip.ts` |
 | Budget warning wording, vote order | `shared/trip.ts` |
-| Currencies and exchange rate | `shared/money.ts`, `worker/rate.ts`, the `_satang` and `_paise` columns |
-| When sign-ins end | `SESSION_ENDS` in `worker/auth.ts` |
+| Currencies and exchange rate | `shared/money.ts`, `worker/rate.ts`, the `_minor` columns |
+| How long phones stay signed in | `PHONE_LASTS` in `worker/phones.ts` |
 | When ticket files are deleted | `ticketsDeletedOn` in `shared/itinerary.ts` |
 | Ticket size and number, note length | `shared/api.ts` |
 | PIN tries, lock times, reset codes, most people | Top of `worker/index.ts` |

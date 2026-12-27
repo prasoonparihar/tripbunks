@@ -83,11 +83,11 @@ In `wrangler.jsonc`, replace the two ids made of zeros:
 
 If you gave the database another name, change `database_name` too. Change `name` if you want a different address. It becomes `https://NAME.YOUR-ACCOUNT.workers.dev`.
 
-## 4. Set the date that ends access
+## 4. Set your places and dates
 
-Check `SESSION_ENDS` in `worker/auth.ts`, even if you keep the sample cities. After this date, nobody can stay signed in.
+They are in `shared/demo.ts`. Change them before you load the seed in step 6, because the site then keeps its own copy.
 
-Stored tickets are deleted a week after the last day of the trip in `shared/demo.ts`.
+Stored tickets are deleted a week after the last day. A phone stays signed in for 180 days after it was last used.
 
 ## 5. Add your own people and stays
 
@@ -97,7 +97,7 @@ Edit `seed/trip.json` first. It holds the demo trip until you do. Deploying neve
 | --- | --- |
 | `replyBy`, `bookBy` | Deadlines. An admin can change them later on the site. |
 | `rate` | Rupees per baht in ten-thousandths (2.7394 is `27394`), and its date. It is refreshed after the first visit. |
-| `people[].id` | A short, unique id in lower-case letters. Do not use a full stop, because it breaks sign-in. |
+| `people[].id` | A short, unique id in lower-case letters. |
 | `people[].name` | The name everyone sees, 24 characters at most. |
 | `people[].land`, `leave` | The flight date and local time you expect. Use `null` for an unknown time. |
 | `people[].ticket` | Optional confirmed flights. Leave it out if you want people to confirm for themselves. |
@@ -185,6 +185,8 @@ npm run deploy
 
 Coming from a version without named admins? After updating, open your organiser link once more, sign in and press "Become an admin". Nobody is an admin until you do. Everyone's answers stay.
 
+Coming from a version that held a single trip? Your trip becomes the first one, with every answer, PIN and sign-in. Anyone saving at that moment sees an error and can try again. If you changed the dates or places in the code, move them to `shared/demo.ts` before you deploy.
+
 ## Back up (not tested)
 
 ```sh
@@ -207,7 +209,8 @@ npx wrangler d1 time-travel restore DB --timestamp=2027-10-01T09:00:00+00:00
 First remove them from `seed/trip.json`, so they do not come back. Then run **(not tested)**:
 
 ```sh
-npx wrangler d1 execute DB --remote --command "DELETE FROM people WHERE id = 'their-id'"
+npx wrangler d1 execute DB --remote --command "DELETE FROM members WHERE id = 'their-id'"
+npx wrangler d1 execute DB --remote --command "DELETE FROM old_people WHERE id = 'their-id'"
 ```
 
 This deletes their answers too. Their ticket files stay in KV until they expire, so ask them to remove their tickets on the site first.

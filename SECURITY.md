@@ -26,11 +26,12 @@ The planner is made for one small group of friends who trust each other. It is n
 | An admin | Signed in, on a device where they accepted a one-time admin link or used the owner's link | Everything, including every ticket. They can change the plan, reset PINs, remove people, and add or remove admins. |
 | The site's owner | A separate secret link | Nothing until they sign in. Then they can become an admin. They can also choose a new PIN for any name, so a lone admin can't be locked out for good. |
 
-- **Codes and cookies.** Codes are compared in constant time. Sign-in cookies are signed, sent only over HTTPS on a live site, and hidden from page scripts. PINs are stored only as a keyed hash. Repeated wrong PINs lock a name for longer each time, and a PIN reset needs a one-time code from an admin.
+- **Codes and cookies.** Codes are compared in constant time. The sign-in cookie is a long random number, kept in the database only as a keyed hash. It is sent only over HTTPS on a live site and hidden from page scripts. PINs are stored only as a keyed hash. Repeated wrong PINs lock a name for longer each time, and a PIN reset needs a one-time code from an admin.
+- **Trips are kept apart.** One site can hold several. Being on one, or running it, shows nothing of another, not even that it exists. A PIN reset by one trip's admin opens that trip only.
 - **Admin access** never comes from a PIN alone. Each device needs its own one-time link, which works once, for 48 hours, for one named person. Opening a link does nothing until a button is pressed, so chat previews cannot use it up. Removing an admin ends their access on every device at once. The last admin cannot be removed.
 - **The list of changes** says which admin did what. It leaves out codes, links and booking details, and keeps the newest 200 lines.
 - **Changes** need a custom request header, so another website cannot make them on someone's behalf.
-- **Tickets** are read on the person's own device, then stored. The server accepts only PDF, PNG, JPG and WebP, checked from the file's contents, up to 10 MB each and 4 per person. Only the person who added them and the admins can open them. Files expire on a date set in the code.
+- **Tickets** are read on the person's own device, then stored. The server accepts only PDF, PNG, JPG and WebP, checked from the file's contents, up to 10 MB each and 4 per person. Only the person who added them and the admins can open them. Files are deleted a week after the trip.
 - **Typed text** is shown as text, never as HTML. Links typed by admins must be `https://`.
 - **The address holds the group code**, so pages send no referrer, ask search engines to stay away, and request logging is off in the Worker's configuration.
 
@@ -52,7 +53,7 @@ Before you share the link:
 - [ ] Store them as Cloudflare secrets. Keep `.dev.vars` and `.live.vars` out of git.
 - [ ] Use your own D1 database and KV namespace. Do not share them with a demo or test site.
 - [ ] Replace the demo people and stays. Keep your real trip data out of any public fork.
-- [ ] Set the sign-in end date in `worker/auth.ts` and the ticket expiry date in `worker/tickets.ts` to suit your trip.
+- [ ] Set your dates in `shared/demo.ts`. Tickets are deleted a week after the last day.
 - [ ] Add a Cloudflare rate limiting rule for `/api/*` and `/o/*` if your plan and domain allow it.
 - [ ] Turn on two-factor sign-in for your Cloudflare and GitHub accounts.
 

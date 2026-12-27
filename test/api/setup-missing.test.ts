@@ -40,7 +40,7 @@ describe('a site with codes that are easy to guess', () => {
 });
 
 it('says so when the database has no trip yet, instead of showing a broken page', async () => {
-  await env.DB.batch(['admin_invites', 'admins', 'votes', 'stops', 'stay_rates', 'stays', 'flights', 'people', 'settings'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.prepare('DELETE FROM trips').run();
   const reply = await ask({}, '/api/trip', { 'X-Trip-Code': 'test-group-code' });
   expect([reply.status, ((await reply.json()) as { error: string }).error]).toEqual([503, expect.stringContaining('no trip in it yet')]);
 });
