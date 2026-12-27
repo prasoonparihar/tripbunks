@@ -114,9 +114,9 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 ## Limits
 
 - **One trip per site.** There is no page for creating trips. A second trip needs its own copy, database and ticket store.
-- **Cities and dates are set in code.** So are the group flight, the accepted flight dates and the dates when sign-ins and tickets expire. They are spread over several files, [listed here](docs/ARCHITECTURE.md#where-to-change-what).
-- **Thailand-specific rules.** These include Thai airports, landing in Bangkok before travelling on, transfer times, the arrival card and emergency numbers. The ticket reader looks only for flights to, from or inside Thailand in October 2027.
-- **Baht and rupees only.** The visa hint is written for Indian passports, and the budget warning is fixed at ฿1,500 each per night.
+- **Places and dates are set in code.** Most are in one file, `shared/demo.ts`. The rest are [listed here](docs/ARCHITECTURE.md#where-to-change-what).
+- **Thailand-specific rules.** These are the checklist, transfer times, places nearby and emergency numbers.
+- **Baht and rupees only.** The visa hint is written for Indian passports, and the budget is in baht.
 - **People and stays come from a file.** Stays can only be added or edited in `seed/trip.json`, not on the site.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
 - **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.

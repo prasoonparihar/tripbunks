@@ -1,10 +1,11 @@
 /** Ticket files: kept in KV, opened only by their owner and admins, deleted a week after the trip. */
 import { MAX_TICKETS_EACH, MAX_TICKET_BYTES } from '../shared/api';
+import { ticketsDeletedOn, type TripPlan } from '../shared/itinerary';
 import type { Env } from './env';
 import { Problem } from './problem';
 
-/** 26 October 2027, 00:00 in Thailand. KV deletes the files itself. */
-export const TICKETS_EXPIRE = Date.UTC(2027, 9, 25, 17) / 1000;
+/** Noon UTC, which is the same date almost everywhere. KV deletes the files itself. */
+const deletedAt = (plan: TripPlan): number => Date.parse(`${ticketsDeletedOn(plan)}T12:00:00Z`) / 1000;
 
 const key = (id: string) => `ticket:${id}`;
 
@@ -19,7 +20,7 @@ export function fileType(bytes: Uint8Array): string | null {
   return null;
 }
 
-export async function addTicket(request: Request, env: Env, me: string): Promise<{ id: string }> {
+export async function addTicket(request: Request, env: Env, plan: TripPlan, me: string): Promise<{ id: string }> {
   const tooBig = new Problem(413, 'That file is over 10 MB. Try a screenshot of it instead.');
   if (Number(request.headers.get('Content-Length') ?? 0) > MAX_TICKET_BYTES) throw tooBig;
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -37,7 +38,7 @@ export async function addTicket(request: Request, env: Env, me: string): Promise
     .run();
   if (saved.meta.changes !== 1) throw new Problem(409, `You already have ${MAX_TICKETS_EACH} tickets here. Remove one first.`);
   try {
-    await env.TICKETS.put(key(id), bytes, { expiration: Math.max(TICKETS_EXPIRE, Math.floor(Date.now() / 1000) + 3600) });
+    await env.TICKETS.put(key(id), bytes, { expiration: Math.max(deletedAt(plan), Math.floor(Date.now() / 1000) + 3600) });
   } catch (error) {
     await env.DB.prepare('DELETE FROM tickets WHERE id = ?').bind(id).run();
     throw error;

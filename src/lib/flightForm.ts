@@ -1,5 +1,6 @@
 /** The flights form: what is in each box, and who put it there. */
 import type { FlightBody, PersonView } from '../../shared/api';
+import type { TripPlan } from '../../shared/itinerary';
 import type { TicketLeg } from '../../shared/ticket';
 import type { Leg } from '../../shared/types';
 
@@ -15,15 +16,17 @@ export interface Cell {
 }
 export type LegCells = Record<FieldName, Cell>;
 
-export function cellsFor(person: PersonView, leg: Leg): LegCells {
+export function cellsFor(plan: TripPlan, person: PersonView, leg: Leg): LegCells {
   const confirmed = person.confirmed[leg];
   const flight = confirmed ?? person.sheet?.[leg];
   const from = confirmed ? (confirmed.source === 'ticket' ? 'ticket' : 'person') : 'sheet';
+  // Most people arrive at the first airport of the first place, so start there.
+  const usual = Object.keys(plan.airports).find((code) => plan.arrivesIn !== null && plan.airports[code]!.city === plan.arrivesIn);
   return {
     date: { value: flight?.date ?? '', from },
     time: { value: flight?.time ?? '', from },
     flightNo: { value: flight?.flightNo ?? '', from },
-    airport: { value: flight?.airport ?? (leg === 'in' ? 'BKK' : ''), from },
+    airport: { value: flight?.airport ?? (leg === 'in' ? (usual ?? '') : ''), from },
   };
 }
 

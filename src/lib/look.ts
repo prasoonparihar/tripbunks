@@ -1,7 +1,11 @@
 /** Photos and colours. */
-import type { CityId, Stay } from '../../shared/types';
+import { stopFor, type TripPlan } from '../../shared/itinerary';
+import type { Stay } from '../../shared/types';
 
-export const photo = (city: CityId, shape: 'tall' | 'wide' | 'card'): string => `/photos/${city}-${shape}.webp`;
+export const photo = (picture: string, shape: 'tall' | 'wide' | 'card'): string => `/photos/${picture}-${shape}.webp`;
+
+/** Shown before we know which trip this is. */
+export const ANY_PICTURE = 'bangkok';
 
 /**
  * Stays whose own picture is in public/photos/stays/<id>.webp. Add one only if you have the right to use it.
@@ -9,9 +13,9 @@ export const photo = (city: CityId, shape: 'tall' | 'wide' | 'card'): string => 
  */
 const PICTURED: ReadonlySet<string> = new Set();
 
-export function stayPhoto(stay: Stay): { src: string; isStay: boolean } {
+export function stayPhoto(plan: TripPlan, stay: Stay): { src: string; isStay: boolean } {
   if (PICTURED.has(stay.id)) return { src: `/photos/stays/${stay.id}.webp`, isStay: true };
-  return { src: photo(stay.city, 'card'), isStay: false };
+  return { src: photo(stopFor(plan, stay.city).picture, 'card'), isStay: false };
 }
 
 /** One colour per person, dark enough for white initials. */

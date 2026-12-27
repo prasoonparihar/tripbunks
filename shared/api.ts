@@ -1,4 +1,5 @@
 /** What the Worker sends to the site. */
+import type { TripPlan } from './itinerary';
 import type { Rate } from './money';
 import type { ArrivalChoice, CityId, Need, Sharing, Stay, Traveller, Vote } from './types';
 
@@ -54,6 +55,7 @@ export interface StopState {
 }
 
 export interface TripState {
+  plan: TripPlan;
   people: PersonView[];
   stays: Stay[];
   stops: StopState[];

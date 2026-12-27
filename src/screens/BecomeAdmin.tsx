@@ -4,14 +4,14 @@ import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { CityPhoto, Problem } from '../ui';
 
-export function BecomeAdmin({ me, invite, refresh, onClose }: { me: PersonView; invite: string | null; refresh: () => Promise<void>; onClose: (next: 'organise' | 'trip') => void }) {
+export function BecomeAdmin({ picture, me, invite, refresh, onClose }: { picture: string; me: PersonView; invite: string | null; refresh: () => Promise<void>; onClose: (next: 'organise' | 'trip') => void }) {
   const { saving, problem, save } = useSave(refresh);
   const accept = async () => {
     if (await save(() => (invite ? api.acceptAdmin(invite) : api.becomeAdmin()))) onClose('organise');
   };
   return (
     <main className="cover">
-      <CityPhoto city="bangkok" className="cover-photo is-on" eager />
+      <CityPhoto picture={picture} className="cover-photo is-on" eager />
       <div className="cover-shade" />
       <div className="cover-body">
         <div className="glass">

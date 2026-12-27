@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { THAI_AIRPORTS, nightsOf, stopFor } from '../../shared/itinerary';
+import { DEMO } from '../../shared/demo';
+import { nightsOf, stopFor } from '../../shared/itinerary';
 import { headcounts, planFor } from '../../shared/beds';
 import { checkFlight, whosWhere } from '../../shared/trip';
 import type { CityId, Traveller } from '../../shared/types';
@@ -16,12 +17,12 @@ describe('the plan we load', () => {
   });
 
   it('puts 4, 7, 8, 8, 8 and 5 people in the right places', () => {
-    expect(whosWhere(people).map((d) => d.sleeping.reduce((n, s) => n + s.people.length, 0))).toEqual([4, 7, 8, 8, 8, 5, 0]);
+    expect(whosWhere(DEMO, people).map((d) => d.sleeping.reduce((n, s) => n + s.people.length, 0))).toEqual([4, 7, 8, 8, 8, 5, 0]);
   });
 
   it('starts at 4 beds in Bangkok, 5 in Pattaya and 8 in Phuket', () => {
     const start = Object.fromEntries(Object.entries(data.stops).map(([city, s]) => [city, s.startCount])) as Record<CityId, number>;
-    expect(headcounts(people, start).map((c) => c.beds)).toEqual([4, 5, 5, 8, 8, 8]);
+    expect(headcounts(DEMO, people, start).map((c) => c.beds)).toEqual([4, 5, 5, 8, 8, 8]);
   });
 
   it('has valid flights from the tickets handed over, which keep the same nights as the sheet', () => {
@@ -29,19 +30,19 @@ describe('the plan we load', () => {
     expect(given.length).toBeGreaterThan(0);
     for (const p of given) {
       const { in: into, out } = p.ticket!;
-      expect(checkFlight('in', into, out)).toEqual({});
-      expect(checkFlight('out', out, into)).toEqual({});
-      expect(into.airport in THAI_AIRPORTS && out.airport in THAI_AIRPORTS).toBe(true);
+      expect(checkFlight(DEMO, 'in', into, out)).toEqual({});
+      expect(checkFlight(DEMO, 'out', out, into)).toEqual({});
+      expect(into.airport in DEMO.airports && out.airport in DEMO.airports).toBe(true);
       const sheet = people.find((x) => x.id === p.id)!;
       const confirmed = { ...sheet, confirmed: { in: { ...into, source: 'ticket' as const }, out: { ...out, source: 'ticket' as const } } };
-      expect(planFor(confirmed).nights.map((n) => n.need)).toEqual(planFor(sheet).nights.map((n) => n.need));
+      expect(planFor(DEMO, confirmed).nights.map((n) => n.need)).toEqual(planFor(DEMO, sheet).nights.map((n) => n.need));
     }
   });
 
   it('has sound stays, with prices only for nights we are there', () => {
     expect(new Set(data.stays.map((s) => s.id)).size).toBe(data.stays.length);
     for (const s of data.stays) {
-      const nights = nightsOf(stopFor(s.city as CityId));
+      const nights = nightsOf(stopFor(DEMO, s.city as CityId));
       expect(Object.keys(s.baht).every((night) => nights.includes(night))).toBe(true);
       expect(s.url).toMatch(/^https:\/\/example\.com\//); // the demo's stays are made up
       expect(s.sleeps).toBeGreaterThan(0);

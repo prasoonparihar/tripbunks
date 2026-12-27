@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEMO } from '../../shared/demo';
 import { eachForAllNights, formatBaht, formatRupees, parseAmount, shareByWeight, shareOut, splitStay, toPaise } from '../../shared/money';
 import { checkFlight, countVotes, stayCost, stayWarnings, tidyFlightNo, tidyName, whosWhere } from '../../shared/trip';
 import type { Stay, Vote } from '../../shared/types';
@@ -48,7 +49,7 @@ describe('money', () => {
 });
 
 describe("who's where", () => {
-  const days = whosWhere(group());
+  const days = whosWhere(DEMO, group());
 
   it('has one row per day from 13 to 19 October', () => {
     expect(days.map((d) => d.date)).toEqual([13, 14, 15, 16, 17, 18, 19].map(day));
@@ -69,7 +70,7 @@ describe("who's where", () => {
   });
 
   it('shows a separate Bangkok group on the 14th when someone stays there', () => {
-    const split = whosWhere(group({ AJ: { choice: 'bangkok', nights: true } }))[1]!;
+    const split = whosWhere(DEMO, group({ AJ: { choice: 'near', nights: true } }))[1]!;
     expect(split.sleeping.map((s) => [s.city, s.people.length])).toEqual([['pattaya', 6], ['bangkok', 1]]);
     expect(split.sleeping[1]!.people[0]).toMatchObject({ name: 'AJ', confirmed: true });
   });
@@ -88,11 +89,11 @@ describe('stays', () => {
   });
 
   it('warns about size, budget, sharing, minimum stays and missing prices', () => {
-    expect(stayWarnings(stay(), [8, 8, 8])).toEqual(['sharing']);
-    expect(stayWarnings(stay(), [8, 8, 6])).toEqual(['over-budget', 'sharing']); // ฿1,517.50 each a night
-    expect(stayWarnings(stay(), [9, 9, 7])).toContain('too-small');
-    expect(stayWarnings(stay({ minNights: 7 }), [8, 8, 8])).toContain('minimum-stay');
-    expect(stayWarnings(stay({ rates: [null, null, null] }), [4, 4, 4])).toEqual(['price-missing']);
+    expect(stayWarnings(DEMO, stay(), [8, 8, 8])).toEqual(['sharing']);
+    expect(stayWarnings(DEMO, stay(), [8, 8, 6])).toEqual(['over-budget', 'sharing']); // ฿1,517.50 each a night
+    expect(stayWarnings(DEMO, stay(), [9, 9, 7])).toContain('too-small');
+    expect(stayWarnings(DEMO, stay({ minNights: 7 }), [8, 8, 8])).toContain('minimum-stay');
+    expect(stayWarnings(DEMO, stay({ rates: [null, null, null] }), [4, 4, 4])).toEqual(['price-missing']);
   });
 });
 
@@ -102,25 +103,25 @@ describe('votes', () => {
   const vote = (personId: string, stayId: string, value: Vote['value']): Vote => ({ personId, stayId, value });
 
   it('puts the option with fewest objections first', () => {
-    const result = countVotes('phuket', [a, b], [vote('rohan', 'a', 'love'), vote('asha', 'a', 'love'), vote('vikram', 'a', 'no'), vote('rohan', 'b', 'happy')], group());
+    const result = countVotes(DEMO, 'phuket', [a, b], [vote('rohan', 'a', 'love'), vote('asha', 'a', 'love'), vote('vikram', 'a', 'no'), vote('rohan', 'b', 'happy')], group());
     expect(result.tallies.map((t) => t.stayId)).toEqual(['b', 'a']);
     expect(result.leader).toBe('b');
     expect(result.votersLeft).toBe(5);
   });
 
   it('calls a tie a tie', () => {
-    const result = countVotes('phuket', [a, b], [vote('rohan', 'a', 'love'), vote('asha', 'b', 'love')], group());
+    const result = countVotes(DEMO, 'phuket', [a, b], [vote('rohan', 'a', 'love'), vote('asha', 'b', 'love')], group());
     expect(result).toMatchObject({ leader: null, tied: ['a', 'b'] });
   });
 
   it('has no leader before anyone votes', () => {
-    expect(countVotes('phuket', [a, b], [], group())).toMatchObject({ leader: null, tied: [], votersLeft: 8 });
+    expect(countVotes(DEMO, 'phuket', [a, b], [], group())).toMatchObject({ leader: null, tied: [], votersLeft: 8 });
   });
 
   it('ignores votes from people who are not staying there', () => {
     const people = group({ Rohan: { answers: [16, 17, 18].map((d) => ({ night: day(d), answer: 'out' as const, by: 'self' as const })) } });
-    expect(countVotes('phuket', [a, b], [vote('rohan', 'a', 'love')], people).tallies[0]).toMatchObject({ love: 0 });
-    expect(countVotes('bangkok', [stay({ id: 'c', city: 'bangkok' })], [vote('vikram', 'c', 'no')], group()).tallies[0]).toMatchObject({ no: 0 });
+    expect(countVotes(DEMO, 'phuket', [a, b], [vote('rohan', 'a', 'love')], people).tallies[0]).toMatchObject({ love: 0 });
+    expect(countVotes(DEMO, 'bangkok', [stay({ id: 'c', city: 'bangkok' })], [vote('vikram', 'c', 'no')], group()).tallies[0]).toMatchObject({ no: 0 });
   });
 });
 
@@ -128,25 +129,25 @@ describe('checking flights', () => {
   const ok = { date: day(13), time: '07:00', flightNo: 'TG917', airport: 'BKK' };
 
   it('accepts a normal flight and tidies its number', () => {
-    expect(checkFlight('in', ok, null)).toEqual({});
+    expect(checkFlight(DEMO, 'in', ok, null)).toEqual({});
     expect(tidyFlightNo(' 6e-1053 ')).toBe('6E1053');
-    expect(checkFlight('in', { ...ok, flightNo: '6E1053' }, null)).toEqual({});
+    expect(checkFlight(DEMO, 'in', { ...ok, flightNo: '6E1053' }, null)).toEqual({});
     expect(tidyFlightNo('  ')).toBeNull();
   });
 
   it('explains what is wrong', () => {
-    expect(checkFlight('in', { ...ok, date: '2027-02-30' }, null).date).toBeDefined();
-    expect(checkFlight('in', { ...ok, date: '2027-10-11' }, null).date).toContain('12 to 20');
-    expect(checkFlight('in', { ...ok, time: '24:00' }, null).time).toBeDefined();
-    expect(checkFlight('in', { ...ok, flightNo: 'HELLO' }, null).flightNo).toBeDefined();
-    expect(checkFlight('in', { ...ok, airport: 'LHR' }, null).airport).toBeDefined();
+    expect(checkFlight(DEMO, 'in', { ...ok, date: '2027-02-30' }, null).date).toBeDefined();
+    expect(checkFlight(DEMO, 'in', { ...ok, date: '2027-10-11' }, null).date).toContain('12 to 20');
+    expect(checkFlight(DEMO, 'in', { ...ok, time: '24:00' }, null).time).toBeDefined();
+    expect(checkFlight(DEMO, 'in', { ...ok, flightNo: 'HELLO' }, null).flightNo).toBeDefined();
+    expect(checkFlight(DEMO, 'in', { ...ok, airport: 'LHR' }, null).airport).toBeDefined();
   });
 
   it('makes sure leaving comes after landing', () => {
-    expect(checkFlight('out', { ...ok, date: day(12) }, { date: day(13), time: '07:00' }).date).toContain('before you land');
-    expect(checkFlight('out', { ...ok, time: '06:00' }, { date: day(13), time: '07:00' }).time).toContain('before you land');
-    expect(checkFlight('in', { ...ok, date: day(20) }, { date: day(19), time: null }).date).toContain('after your flight home');
-    expect(checkFlight('out', { ...ok, time: null }, { date: day(13), time: '07:00' })).toEqual({});
+    expect(checkFlight(DEMO, 'out', { ...ok, date: day(12) }, { date: day(13), time: '07:00' }).date).toContain('before you land');
+    expect(checkFlight(DEMO, 'out', { ...ok, time: '06:00' }, { date: day(13), time: '07:00' }).time).toContain('before you land');
+    expect(checkFlight(DEMO, 'in', { ...ok, date: day(20) }, { date: day(19), time: null }).date).toContain('after your flight home');
+    expect(checkFlight(DEMO, 'out', { ...ok, time: null }, { date: day(13), time: '07:00' })).toEqual({});
   });
 
   it('accepts real names and refuses markup', () => {
@@ -156,6 +157,6 @@ describe('checking flights', () => {
   });
 
   it('works for someone not in the sheet', () => {
-    expect(whosWhere([person('New', null, null)]).every((d) => d.sleeping.length === 0)).toBe(true);
+    expect(whosWhere(DEMO, [person('New', null, null)]).every((d) => d.sleeping.length === 0)).toBe(true);
   });
 });

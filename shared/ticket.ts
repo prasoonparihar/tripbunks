@@ -7,13 +7,13 @@
  * always confirms the result, so when in doubt it leaves a field empty rather
  * than guessing.
  */
-import { THAI_AIRPORTS, addDays } from './itinerary';
+import { addDays, firstDay, flightWindow, lastDay, type TripPlan } from './itinerary';
 import {
   findAirports, findDates, findFlightNos, findTimes, place, tidy, type Airport, type Clock, type Day, type FlightNo, type Mark,
 } from './ticketMarks';
 import type { Leg } from './types';
 
-/** Into Thailand, home again, or a flight inside Thailand such as the one to Phuket. */
+/** Into the trip, home again, or between two of its airports. */
 type Kind = Leg | 'within';
 
 export interface TicketLeg {
@@ -26,22 +26,22 @@ export interface TicketLeg {
 export interface TicketReading {
   in: TicketLeg | null;
   out: TicketLeg | null;
-  /** A flight inside Thailand: when it takes off, from where and to where. */
+  /** A flight between the trip's own airports: when it takes off, from where and to where. */
   within: (TicketLeg & { to: string }) | null;
 }
 
-function kindOf(from: string, to: string): Kind | null {
-  const [a, b] = [from in THAI_AIRPORTS, to in THAI_AIRPORTS];
+function kindOf(plan: TripPlan, from: string, to: string): Kind | null {
+  const [a, b] = [Object.hasOwn(plan.airports, from), Object.hasOwn(plan.airports, to)];
   if (a && b) return place(from) === place(to) ? null : 'within';
   return a === b ? null : b ? 'in' : 'out';
 }
 
 /** Dates outside these are not part of this trip, such as the day it was booked. */
-const WINDOW: Record<Kind, [string, string]> = {
-  in: ['2027-10-12', '2027-10-18'],
-  out: ['2027-10-14', '2027-10-20'],
-  within: ['2027-10-13', '2027-10-19'],
-};
+function windowFor(plan: TripPlan, kind: Kind): [string, string] {
+  const [earliest, latest] = flightWindow(plan);
+  if (kind === 'in') return [earliest, addDays(lastDay(plan), -1)];
+  return kind === 'out' ? [addDays(firstDay(plan), 1), latest] : [firstDay(plan), lastDay(plan)];
+}
 
 /**
  * "Bangkok (BKK) Suvarnabhumi" is one mention, not three. But a return ticket
@@ -76,14 +76,14 @@ interface Candidate extends TicketLeg {
 }
 
 /** Travel agents' one-line format: "TG 324 W 12OCT DELBKK HK1 2355 0540+1". */
-function readAgentLines(text: string): Candidate[] {
+function readAgentLines(plan: TripPlan, text: string): Candidate[] {
   const found: Candidate[] = [];
-  const pattern = /(?<![A-Z0-9])([A-Z0-9]{2})\s?(\d{1,4})\s+[A-Z]\s+(\d{1,2})OCT(?:27)?\s+(?:\d\s?)?\*?([A-Z]{3})([A-Z]{3})\s+\S+\s+(\d{4})\s+(\d{4})\s?(\+1)?/g;
+  const pattern = /(?<![A-Z0-9])([A-Z0-9]{2})\s?(\d{1,4})\s+[A-Z]\s+(\d{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\d\d)?)\s+(?:\d\s?)?\*?([A-Z]{3})([A-Z]{3})\s+\S+\s+(\d{4})\s+(\d{4})\s?(\+1)?/g;
   for (const m of text.matchAll(pattern)) {
     const [from, to] = [m[4]!, m[5]!];
-    const kind = kindOf(from, to);
-    if (!kind) continue;
-    const depDate = `2027-10-${m[3]!.padStart(2, '0')}`;
+    const kind = kindOf(plan, from, to);
+    const depDate = findDates(m[3]!, flightWindow(plan))[0]?.date;
+    if (!kind || !depDate) continue;
     const clock = (hhmm: string) => `${hhmm.slice(0, 2)}:${hhmm.slice(2)}`;
     const overnight = Boolean(m[8]) || m[7]! < m[6]!;
     found.push({
@@ -172,10 +172,10 @@ function datesFor(pair: Pair, dep: Clock | null, arr: Clock | null, datesFirst: 
   return [only.date, arr ? addDays(only.date, overnight ? 1 : 0) : null];
 }
 
-function readPairs(airports: Airport[], times: Clock[], dates: Day[], flights: FlightNo[], length: number): Candidate[] {
+function readPairs(plan: TripPlan, airports: Airport[], times: Clock[], dates: Day[], flights: FlightNo[], length: number): Candidate[] {
   const pairs = airports.slice(0, -1).flatMap((from, i): Pair[] => {
     const to = airports[i + 1]!;
-    if (!kindOf(from.code, to.code)) return [];
+    if (!kindOf(plan, from.code, to.code)) return [];
     const start = airports[i - 1]?.end ?? 0;
     const stop = airports[i + 2]?.at ?? length;
     const around = <T extends Mark>(items: T[]): Around<T> => ({
@@ -191,23 +191,25 @@ function readPairs(airports: Airport[], times: Clock[], dates: Day[], flights: F
 
   return pairs.flatMap((pair) => {
     const [dep, arr] = timesFor(pair, timesFirst);
-    return toCandidate(pair, dep, arr, datesFor(pair, dep, arr, datesFirst), flightsFirst);
+    return toCandidate(plan, pair, dep, arr, datesFor(pair, dep, arr, datesFirst), flightsFirst);
   });
 }
 
 function toCandidate(
+  plan: TripPlan,
   { from, to, flights: { before, between, after } }: Omit<Pair, 'times' | 'dates'>,
   dep: Clock | null,
   arr: Clock | null,
   [depDate, arrDate]: [string | null, string | null],
   flightsFirst: boolean,
 ): Candidate[] {
-  const kind = kindOf(from.code, to.code)!;
+  const kind = kindOf(plan, from.code, to.code)!;
+  const [earliest, latest] = windowFor(plan, kind);
   if (!depDate) return []; // no date near this trip: some other journey
   const date = kind === 'in' ? arrDate : depDate;
   const time = (kind === 'in' ? arr : dep)?.time ?? null;
-  if (date && (date < WINDOW[kind][0] || date > WINDOW[kind][1])) return [];
-  if (kind === 'within' && !time) return []; // two Thai places near each other may just be an address
+  if (date && (date < earliest || date > latest)) return [];
+  if (kind === 'within' && !time) return []; // two places near each other may just be an address
   const flight = between[0] ?? (flightsFirst ? lastOf(before) ?? after[0] : after[0] ?? lastOf(before));
   return [
     {
@@ -277,7 +279,7 @@ function findEnds(lines: Line[]): End[] {
   return lastOf(single)?.airports.length ? above : below;
 }
 
-function readEnds(text: string, airports: Airport[], times: Clock[], dates: Day[], flights: FlightNo[]): Candidate[] {
+function readEnds(plan: TripPlan, text: string, airports: Airport[], times: Clock[], dates: Day[], flights: FlightNo[]): Candidate[] {
   const ends = findEnds(toLines(text, airports, times, dates));
   const found: [End, End][] = [];
   for (let i = 0; i + 1 < ends.length; i += 1) {
@@ -301,26 +303,26 @@ function readEnds(text: string, airports: Airport[], times: Clock[], dates: Day[
   const flightsFirst = printedFirst(arounds.map((around) => around(flights)));
 
   return found.flatMap(([a, b], i) => {
-    if (!kindOf(a.airport.code, b.airport.code)) return []; // a connection on the way
+    if (!kindOf(plan, a.airport.code, b.airport.code)) return []; // a connection on the way
     const pair: Pair = { from: a.airport, to: b.airport, times: { before: [], between: [], after: [] }, dates: arounds[i]!(dates), flights: arounds[i]!(flights) };
     const own: [string | null, string | null] | null = a.date && b.date ? [a.date, b.date] : null;
-    return toCandidate(pair, a.clock, b.clock, own ?? datesFor(pair, a.clock, b.clock, datesFirst), flightsFirst);
+    return toCandidate(plan, pair, a.clock, b.clock, own ?? datesFor(pair, a.clock, b.clock, datesFirst), flightsFirst);
   });
 }
 
 const strip = ({ date, time, flightNo, airport }: Candidate): TicketLeg => ({ date, time, flightNo, airport });
 
-export function readTicketText(raw: string): TicketReading {
+export function readTicketText(plan: TripPlan, raw: string): TicketReading {
   const text = tidy(raw);
   const mentions = findAirports(text);
-  const dates = findDates(text);
+  const dates = findDates(text, flightWindow(plan));
   const flights = findFlightNos(text);
   const times = dropStatusBar(text, findTimes(text), [...mentions, ...dates, ...flights]);
   const airports = dropRepeats(mentions, times, flights);
 
-  const sure = readEnds(text, mentions, times, dates, flights);
-  const others = sure.length > 0 ? sure : readPairs(airports, times, dates, flights, text.length);
-  const candidates = [...readAgentLines(text), ...others].sort((a, b) => b.score - a.score);
+  const sure = readEnds(plan, text, mentions, times, dates, flights);
+  const others = sure.length > 0 ? sure : readPairs(plan, airports, times, dates, flights, text.length);
+  const candidates = [...readAgentLines(plan, text), ...others].sort((a, b) => b.score - a.score);
   const picked: Candidate[] = [];
   for (const c of candidates) {
     const legTaken = picked.some((p) => p.kind === c.kind);

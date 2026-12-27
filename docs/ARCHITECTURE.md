@@ -388,21 +388,21 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | To change | Look in |
 | --- | --- |
 | People, starting plan, stays, listed prices, first deadlines | `seed/trip.json` |
-| Dates and order of the cities, group flight, accepted flight dates, airports | `shared/itinerary.ts` |
-| The set of cities | `CityId` in `shared/types.ts`, `CITIES` in `worker/index.ts`, a new migration for the `CHECK` rules on `stays` and `stops`, photos in `public/photos/` |
-| Bed rules, and the 14 October arrival question | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
-| Which dates and months the ticket reader accepts | `WINDOW` and the one-line format in `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
+| Trip name, places, dates, group flight, airports, budget | `shared/demo.ts`. The accepted flight dates follow from it |
+| The set of places | `shared/demo.ts`, `CITIES` in `worker/index.ts`, a new migration for the `CHECK` rules on `stays` and `stops`, photos in `public/photos/` |
+| Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
+| How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
 | Cost splitting and rounding | `shared/money.ts`, `sharePaid` in `shared/trip.ts` |
-| Budget warning, vote order, "leave Patong by" time | `shared/trip.ts` |
+| Budget warning wording, vote order | `shared/trip.ts` |
 | Currencies and exchange rate | `shared/money.ts`, `worker/rate.ts`, the `_satang` and `_paise` columns |
 | When sign-ins end | `SESSION_ENDS` in `worker/auth.ts` |
-| When ticket files are deleted | `TICKETS_EXPIRE` in `worker/tickets.ts`, and the footer in `src/screens/Trip.tsx` |
+| When ticket files are deleted | `ticketsDeletedOn` in `shared/itinerary.ts` |
 | Ticket size and number, note length | `shared/api.ts` |
 | PIN tries, lock times, reset codes, most people | Top of `worker/index.ts` |
 | Shortest allowed codes and secret | `MIN_LENGTH` in `worker/auth.ts` |
-| Titles and dates written as text | `index.html`, `src/screens/Trip.tsx`, `Cover.tsx`, `Organise.tsx`, `WhosWhere.tsx`, and the date message in `shared/trip.ts` |
+| Title before the trip loads | `index.html` |
 | Invitation and reminder messages | `shared/message.ts` |
-| Transfers, prices and places nearby | `src/lib/guide.ts`, `src/screens/Booked.tsx` |
+| Transfers, prices, places nearby, when to leave for the flight home | `src/lib/guide.ts`, `src/screens/Booked.tsx` |
 | Checklist | `Checklist` in `src/screens/Trip.tsx`, `Prefs` in `shared/api.ts`, `savePrefs` in `worker/index.ts`, the `prefs` table |
 | Security headers | `worker/csp.ts`, `page` in `worker/index.ts`, `public/_headers` |
 

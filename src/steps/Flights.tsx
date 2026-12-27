@@ -1,7 +1,7 @@
 import { Check, FileText, Loader, Pencil, PlaneLanding, PlaneTakeoff, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_TICKETS_EACH, MAX_TICKET_BYTES, type PersonView } from '../../shared/api';
-import { EARLIEST_FLIGHT, GROUP_FLIGHT, LATEST_FLIGHT, THAI_AIRPORTS, addDays } from '../../shared/itinerary';
+import { addDays, flightWindow, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { TicketReading } from '../../shared/ticket';
 import type { Leg } from '../../shared/types';
 import { listOf, longDay } from '../../shared/words';
@@ -9,18 +9,23 @@ import { CallError, api } from '../lib/api';
 import { FIELDS, cellsFor, isUndecided, toBody, withTicket, type Cell, type FieldName, type LegCells } from '../lib/flightForm';
 import { useSave } from '../lib/hooks';
 import { FlowFoot, type StepProps } from '../screens/Flow';
-import { Field, Problem } from '../ui';
+import { Field, Problem, usePlan } from '../ui';
 
-const DATES: string[] = [];
-for (let d = EARLIEST_FLIGHT; d <= LATEST_FLIGHT; d = addDays(d, 1)) DATES.push(d);
+function datesFor(plan: TripPlan): string[] {
+  const [earliest, latest] = flightWindow(plan);
+  const dates: string[] = [];
+  for (let d = earliest; d <= latest; d = addDays(d, 1)) dates.push(d);
+  return dates;
+}
 
 const LEGS = [
-  { leg: 'in', title: 'Into Thailand', time: 'Lands at', airport: 'Airport', Icon: PlaneLanding, missing: 'Add landing time' },
+  { leg: 'in', title: 'Flight there', time: 'Lands at', airport: 'Airport', Icon: PlaneLanding, missing: 'Add landing time' },
   { leg: 'out', title: 'Flight home', time: 'Takes off at', airport: 'Airport', Icon: PlaneTakeoff, missing: 'Add take-off time' },
 ] as const;
 
-export function Flights({ me, refresh, onSaved, onPhuketFlight }: StepProps & { onPhuketFlight: () => void }) {
-  const [cells, setCells] = useState<Record<Leg, LegCells>>(() => ({ in: cellsFor(me, 'in'), out: cellsFor(me, 'out') }));
+export function Flights({ me, refresh, onSaved, onGroupFlight }: StepProps & { onGroupFlight: () => void }) {
+  const plan = usePlan();
+  const [cells, setCells] = useState<Record<Leg, LegCells>>(() => ({ in: cellsFor(plan, me, 'in'), out: cellsFor(plan, me, 'out') }));
   const [editing, setEditing] = useState<Record<Leg, boolean>>(() => ({ in: cells.in.date.value === '', out: cells.out.date.value === '' }));
   const { saving, problem, save } = useSave(refresh);
 
@@ -29,9 +34,9 @@ export function Flights({ me, refresh, onSaved, onPhuketFlight }: StepProps & { 
     (reading: TicketReading) => {
       setCells((c) => ({ in: reading.in ? withTicket(c.in, reading.in) : c.in, out: reading.out ? withTicket(c.out, reading.out) : c.out }));
       setEditing((e) => ({ in: reading.in?.date ? false : e.in, out: reading.out?.date ? false : e.out }));
-      if (reading.within?.to === GROUP_FLIGHT.to) onPhuketFlight();
+      if (reading.within && reading.within.to === plan.together?.to) onGroupFlight();
     },
-    [onPhuketFlight],
+    [plan.together?.to, onGroupFlight],
   );
 
   // Open a flight's details when the server found something wrong with them.
@@ -70,7 +75,7 @@ export function Flights({ me, refresh, onSaved, onPhuketFlight }: StepProps & { 
   );
 }
 
-const shown = (name: FieldName, value: string) => (name === 'date' ? longDay(value) : name === 'airport' ? (THAI_AIRPORTS[value]?.name ?? value) : value);
+const shown = (plan: TripPlan, name: FieldName, value: string) => (name === 'date' ? longDay(value) : name === 'airport' ? (plan.airports[value]?.name ?? value) : value);
 
 function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, faults, onEdit, onChange }: (typeof LEGS)[number] & {
   cells: LegCells;
@@ -79,6 +84,7 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
   onEdit: () => void;
   onChange: (name: FieldName, cell: Cell) => void;
 }) {
+  const plan = usePlan();
   const type = (name: FieldName) => (value: string) => onChange(name, { value, from: 'person' });
   const fault = (name: FieldName) => faults[`${leg}.${name}`];
   const rivals = FIELDS.filter((f) => cells[f].rival !== undefined);
@@ -101,7 +107,7 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
           <Field label="Date" error={fault('date')}>
             <select value={cells.date.value} onChange={(e) => type('date')(e.target.value)}>
               <option value="">Choose a day</option>
-              {DATES.map((d) => (
+              {datesFor(plan).map((d) => (
                 <option key={d} value={d}>
                   {longDay(d)}
                 </option>
@@ -116,8 +122,8 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
           </Field>
           <Field label={airport} error={fault('airport')}>
             <select value={cells.airport.value} onChange={(e) => type('airport')(e.target.value)}>
-              {leg === 'out' && <option value="">Not sure yet</option>}
-              {Object.entries(THAI_AIRPORTS).map(([code, { name }]) => (
+              {(leg === 'out' || plan.arrivesIn === null) && <option value="">Not sure yet</option>}
+              {Object.entries(plan.airports).map(([code, { name }]) => (
                 <option key={code} value={code}>
                   {name}
                 </option>
@@ -136,7 +142,7 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
           )}
           <p>
             <strong>{longDay(cells.date.value)}</strong>
-            <span>{[cells.airport.value && shown('airport', cells.airport.value), cells.flightNo.value].filter(Boolean).join(' · ')}</span>
+            <span>{[cells.airport.value && shown(plan, 'airport', cells.airport.value), cells.flightNo.value].filter(Boolean).join(' · ')}</span>
           </p>
         </div>
       )}
@@ -150,13 +156,13 @@ function FlightCard({ leg, title, time, airport, Icon, missing, cells, editing, 
         return (
           <div key={name} className="rival" role="group" aria-label="Choose one">
             <p>
-              Your ticket says <strong>{shown(name, cell.rival!)}</strong>, but you had <strong>{shown(name, cell.value)}</strong>.
+              Your ticket says <strong>{shown(plan, name, cell.rival!)}</strong>, but you had <strong>{shown(plan, name, cell.value)}</strong>.
             </p>
             <button type="button" className="chip-button" onClick={() => onChange(name, { value: cell.rival!, from: 'ticket' })}>
-              Use {shown(name, cell.rival!)}
+              Use {shown(plan, name, cell.rival!)}
             </button>
             <button type="button" className="chip-button" onClick={() => onChange(name, { value: cell.value, from: 'person' })}>
-              Keep {shown(name, cell.value)}
+              Keep {shown(plan, name, cell.value)}
             </button>
           </div>
         );
@@ -174,16 +180,18 @@ interface Added {
   outcome: Outcome;
 }
 
-function describe(reading: TicketReading): string | null {
+function describe(plan: TripPlan, reading: TicketReading): string | null {
   const when = (leg: { date: string | null; time: string | null }) => [leg.date && longDay(leg.date), leg.time && `at ${leg.time}`].filter(Boolean).join(' ');
   const parts: string[] = [];
   if (reading.in) parts.push(`you land ${when(reading.in)}`.trim());
   if (reading.out) parts.push(`you fly home ${when(reading.out)}`.trim());
   if (reading.within) {
     const { flightNo, date, to } = reading.within;
-    if (flightNo === GROUP_FLIGHT.flightNo && date === GROUP_FLIGHT.date) parts.push(`you're on the group flight to Phuket`);
-    else if (to === GROUP_FLIGHT.to) parts.push(`you fly to Phuket ${when(reading.within)}. The group is on ${GROUP_FLIGHT.flightNo} at ${GROUP_FLIGHT.leaves}, so tell an admin`);
-    else parts.push(`you have a flight inside Thailand ${when(reading.within)}`);
+    const { together } = plan;
+    const next = together && stopFor(plan, together.toCity).name;
+    if (together && flightNo === together.flightNo && date === together.date) parts.push(`you're on the group flight to ${next}`);
+    else if (together && to === together.to) parts.push(`you fly to ${next} ${when(reading.within)}. The group is on ${together.flightNo} at ${together.leaves}, so tell an admin`);
+    else parts.push(`you have a flight during the trip ${when(reading.within)}`);
   }
   if (parts.length === 0) return null;
   const text = listOf(parts);
@@ -193,6 +201,7 @@ function describe(reading: TicketReading): string | null {
 const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp';
 
 function Tickets({ me, refresh, onRead }: { me: PersonView; refresh: () => Promise<void>; onRead: (reading: TicketReading) => void }) {
+  const plan = usePlan();
   const [added, setAdded] = useState<Added[]>([]);
   const [over, setOver] = useState(false);
   const { problem, save } = useSave(refresh);
@@ -211,14 +220,14 @@ function Tickets({ me, refresh, onRead }: { me: PersonView; refresh: () => Promi
           continue;
         }
         // Reading happens here on this device while the file is stored.
-        const [upload, reading] = await Promise.allSettled([api.addTicket(file), import('../lib/readTicket').then((m) => m.readTicket(file))]);
+        const [upload, reading] = await Promise.allSettled([api.addTicket(file), import('../lib/readTicket').then((m) => m.readTicket(plan, file))]);
         if (upload.status === 'rejected') {
           finish({ kind: 'failed', text: upload.reason instanceof CallError ? upload.reason.message : "Couldn't save it. Try again." });
           continue;
         }
         void refresh();
         if (reading.status === 'rejected') console.warn('Ticket could not be read', reading.reason);
-        const text = reading.status === 'fulfilled' ? describe(reading.value) : null;
+        const text = reading.status === 'fulfilled' ? describe(plan, reading.value) : null;
         if (reading.status === 'fulfilled' && text) onRead(reading.value);
         finish(text ? { kind: 'read', text } : { kind: 'unread', text: "Saved, but we couldn't read the flight. Tap Edit below to type it." });
       }

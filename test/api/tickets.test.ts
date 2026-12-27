@@ -92,10 +92,10 @@ describe('adding a ticket', () => {
     expect(replies.filter((r) => r.status === 409)).toHaveLength(4);
   });
 
-  it('sets the file to delete itself on 26 October 2027, Thai time', async () => {
+  it('sets the file to delete itself a week after the trip', async () => {
     await add(await signedIn('asha'), PDF);
     const { keys } = await env.TICKETS.list({ prefix: 'ticket:' });
     const ends = keys.map((k) => new Date(k.expiration! * 1000).toISOString());
-    expect(new Set(ends)).toEqual(new Set(['2027-10-25T17:00:00.000Z']));
+    expect(new Set(ends)).toEqual(new Set(['2027-10-26T12:00:00.000Z']));
   });
 });

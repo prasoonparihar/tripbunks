@@ -138,7 +138,7 @@ test('a ticket with a new date moves the plan, the beds and the cost together', 
   await friend.locator('input[type=file]').setInputFiles([`${SAMPLES}/lands-17.pdf`, `${SAMPLES}/home-19.pdf`]);
   await expect(friend.getByText('You land Sun 17 Oct at 10:25')).toBeVisible({ timeout: 20_000 });
   await expect(friend.getByText('You fly home Tue 19 Oct at 14:15')).toBeVisible({ timeout: 20_000 });
-  await expect(friend.getByRole('region', { name: 'Into Thailand' })).toContainText('6E1067');
+  await expect(friend.getByRole('region', { name: 'Flight there' })).toContainText('6E1067');
   await expect(friend.getByRole('region', { name: 'Flight home' })).toContainText('Phuket · 6E1932');
   await next(friend);
 
@@ -173,7 +173,7 @@ test('a screenshot is read on the phone, and an unreadable one falls back to typ
   await expect(page.getByText("Saved, but we couldn't read the flight")).toBeVisible({ timeout: 45_000 });
 
   // Typing beats the ticket until they say otherwise.
-  const landing = page.getByRole('region', { name: 'Into Thailand' });
+  const landing = page.getByRole('region', { name: 'Flight there' });
   await landing.getByRole('button', { name: 'Edit' }).click();
   await landing.getByLabel('Lands at').fill('22:10');
   await landing.getByLabel('Flight number').fill('hello');

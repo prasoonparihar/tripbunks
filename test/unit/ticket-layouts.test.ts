@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEMO } from '../../shared/demo';
 import { readTicketText } from '../../shared/ticket';
 
 /**
@@ -123,26 +124,26 @@ We make the suggestion to arrive at the airport at least 2h prior to departure.`
 describe('MakeMyTrip e-tickets', () => {
   const landing = { ...nothing, in: leg('2027-10-14', '06:25', '6E1067') };
   const leaving = { ...nothing, out: leg('2027-10-18', '16:15', 'QP619', 'HKT') };
-  it('reads the flight in, as the PDF stores it', () => expect(readTicketText(mmt.inbound)).toEqual(landing));
-  it('reads the flight in, as a screenshot shows it', () => expect(readTicketText(mmt.inboundAsSeen)).toEqual(landing));
-  it('reads the flight home, as the PDF stores it', () => expect(readTicketText(mmt.outbound)).toEqual(leaving));
-  it('reads the flight home, as a screenshot shows it', () => expect(readTicketText(mmt.outboundAsSeen)).toEqual(leaving));
+  it('reads the flight in, as the PDF stores it', () => expect(readTicketText(DEMO, mmt.inbound)).toEqual(landing));
+  it('reads the flight in, as a screenshot shows it', () => expect(readTicketText(DEMO, mmt.inboundAsSeen)).toEqual(landing));
+  it('reads the flight home, as the PDF stores it', () => expect(readTicketText(DEMO, mmt.outbound)).toEqual(leaving));
+  it('reads the flight home, as a screenshot shows it', () => expect(readTicketText(DEMO, mmt.outboundAsSeen)).toEqual(leaving));
 });
 
 describe('Trip.com itineraries', () => {
   it('reads a flight into Thailand', () => {
     const text = tripCom('Hyderabad - Bangkok', 'Rajiv Gandhi International Airport T1', '23:10, October 13, 2027', 'Don Mueang International Airport T1', '04:35, October 14, 2027', 'Thai AirAsia FD119');
-    expect(readTicketText(text)).toEqual({ ...nothing, in: leg('2027-10-14', '04:35', 'FD119', 'DMK') });
+    expect(readTicketText(DEMO, text)).toEqual({ ...nothing, in: leg('2027-10-14', '04:35', 'FD119', 'DMK') });
   });
 
   it('reads a flight home', () => {
     const text = tripCom('Phuket - Bengaluru', 'Phuket International Airport I', '14:05, October 19, 2027', 'Kempegowda International Airport T2', '16:20, October 19, 2027', 'IndiGo 6E1932');
-    expect(readTicketText(text)).toEqual({ ...nothing, out: leg('2027-10-19', '14:05', '6E1932', 'HKT') });
+    expect(readTicketText(DEMO, text)).toEqual({ ...nothing, out: leg('2027-10-19', '14:05', '6E1932', 'HKT') });
   });
 
   it('knows a flight inside Thailand is neither the way in nor the way home', () => {
     const text = tripCom('Bangkok - Phuket', 'Don Mueang International Airport T2', '11:05, October 16, 2027', 'Phuket International Airport D', '12:30, October 16, 2027', 'Thai AirAsia FD3021');
-    expect(readTicketText(text)).toEqual({ ...nothing, within: { ...leg('2027-10-16', '11:05', 'FD3021', 'DMK'), to: 'HKT' } });
+    expect(readTicketText(DEMO, text)).toEqual({ ...nothing, within: { ...leg('2027-10-16', '11:05', 'FD3021', 'DMK'), to: 'HKT' } });
   });
 });
 
@@ -150,31 +151,31 @@ describe('dates printed right after a time', () => {
   // Every minute that could pass for a day of the trip.
   it.each(['10', '12', '13', '15', '16', '19', '20', '22'])('does not read the minutes in 15:%s as a day', (minutes) => {
     const text = tripCom('Bangkok - Phuket', 'Don Mueang International Airport T2', `15:${minutes}, October 16, 2027`, 'Phuket International Airport D', `16:${minutes}, October 16, 2027`, 'Thai AirAsia FD3021');
-    expect(readTicketText(text).within).toEqual({ ...leg('2027-10-16', `15:${minutes}`, 'FD3021', 'DMK'), to: 'HKT' });
+    expect(readTicketText(DEMO, text).within).toEqual({ ...leg('2027-10-16', `15:${minutes}`, 'FD3021', 'DMK'), to: 'HKT' });
   });
 });
 
 describe('several flights on one ticket', () => {
   it('reads two separate bookings pasted together, landing in Bangkok and leaving from Phuket', () => {
     const both = `${mmt.inbound}\n${mmt.outbound}`;
-    expect(readTicketText(both)).toEqual({ in: leg('2027-10-14', '06:25', '6E1067'), out: leg('2027-10-18', '16:15', 'QP619', 'HKT'), within: null });
+    expect(readTicketText(DEMO, both)).toEqual({ in: leg('2027-10-14', '06:25', '6E1067'), out: leg('2027-10-18', '16:15', 'QP619', 'HKT'), within: null });
   });
 
   it('reads times stacked above their airports, under a route heading', () => {
     const text = `Delhi\nBangkok\n23:55\nDEL\nWed, 13 Oct\nTG 324\n05:40\nBKK\nThu, 14 Oct`;
-    expect(readTicketText(text).in).toEqual(leg('2027-10-14', '05:40', 'TG324'));
+    expect(readTicketText(DEMO, text).in).toEqual(leg('2027-10-14', '05:40', 'TG324'));
   });
 
   it('reads airports stacked above their times, under a route heading', () => {
     const text = `Delhi to Bangkok\nDEL\n23:55\nWed, 13 Oct\nTG 324\nBKK\n05:40\nThu, 14 Oct`;
-    expect(readTicketText(text).in).toEqual(leg('2027-10-14', '05:40', 'TG324'));
+    expect(readTicketText(DEMO, text).in).toEqual(leg('2027-10-14', '05:40', 'TG324'));
   });
 
   it('reads the way in, the hop to Phuket and the way home', () => {
     const text = `6E 1053  Mumbai (BOM) 01:30 13 Oct 2027 - Bangkok (BKK) 07:10 13 Oct 2027
 PG 275  Bangkok (BKK) 14:20 16 Oct 2027 - Phuket (HKT) 15:50 16 Oct 2027
 6E 1932  Phuket (HKT) 10:25 19 Oct 2027 - Mumbai (BOM) 13:45 19 Oct 2027`;
-    expect(readTicketText(text)).toEqual({
+    expect(readTicketText(DEMO, text)).toEqual({
       in: leg('2027-10-13', '07:10', '6E1053'),
       within: { ...leg('2027-10-16', '14:20', 'PG275'), to: 'HKT' },
       out: leg('2027-10-19', '10:25', '6E1932', 'HKT'),

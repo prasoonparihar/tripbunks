@@ -1,9 +1,10 @@
 /** Everything the tabs show that is worked out rather than stored. */
 import { approvedOnly, currentFlight, planFor } from './beds';
-import { DAYS, EARLIEST_FLIGHT, GROUP_FLIGHT, LATEST_FLIGHT, THAI_AIRPORTS, cityOn, nightsOf, stopFor } from './itinerary';
+import { cityOn, daysOf, flightWindow, lastDay, nightsOf, stopFor, type TripPlan } from './itinerary';
 import { divideRound, eachForAllNights, shareByWeight, shareOut, splitStay } from './money';
 import type { StopState } from './api';
 import type { CityId, Leg, Stay, Traveller, Vote } from './types';
+import { dateRange } from './words';
 
 // ---------- Who's where ----------
 
@@ -25,14 +26,14 @@ export interface DayView {
   sleeping: { city: CityId; people: NameTag[] }[];
   landing: Movement[];
   leaving: Movement[];
-  /** True on the day everyone flies to Phuket together. */
+  /** True on the day everyone travels on together. */
   groupFlight: boolean;
 }
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
 
-export function whosWhere(people: Traveller[]): DayView[] {
-  const sorted = approvedOnly(people).sort(byName).map((person) => ({ person, plan: planFor(person) }));
+export function whosWhere(plan: TripPlan, people: Traveller[]): DayView[] {
+  const sorted = approvedOnly(people).sort(byName).map((person) => ({ person, mine: planFor(plan, person) }));
 
   const movements = (leg: Leg, date: string): Movement[] => {
     const byTime = new Map<string | null, NameTag[]>();
@@ -46,29 +47,26 @@ export function whosWhere(people: Traveller[]): DayView[] {
     return [...byTime].map(([time, tags]) => ({ time, people: tags })).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
   };
 
-  return DAYS.map((date) => {
+  return daysOf(plan).map((date) => {
     const cities = new Map<CityId, NameTag[]>();
-    for (const { person, plan } of sorted) {
-      const night = plan.nights.find((n) => n.night === date);
+    for (const { person, mine } of sorted) {
+      const night = mine.nights.find((n) => n.night === date);
       if (!night || night.need === 'out') continue;
       const tag = { id: person.id, name: person.name, confirmed: night.confirmed, unsure: night.need === 'maybe' };
       cities.set(night.city, [...(cities.get(night.city) ?? []), tag]);
     }
-    const main = date < DAYS[DAYS.length - 1]! ? cityOn(date) : null;
+    const main = date < lastDay(plan) ? cityOn(plan, date) : null;
     return {
       date,
       sleeping: [...cities].map(([city, tags]) => ({ city, people: tags })).sort((a, b) => Number(b.city === main) - Number(a.city === main)),
       landing: movements('in', date),
       leaving: movements('out', date),
-      groupFlight: date === GROUP_FLIGHT.date,
+      groupFlight: date === plan.together?.date,
     };
   });
 }
 
 // ---------- Stays ----------
-
-/** The top of the agreed budget: ฿1,500 each per night. */
-export const BUDGET_EACH_PER_NIGHT = 150_000;
 
 /** The cost of each night, from a real quote if there is one, otherwise the listed prices. */
 export function nightlyCosts(stay: Stay): number[] | null {
@@ -106,35 +104,32 @@ export interface PaidShare {
   owed: Map<string, number> | null;
 }
 
-export function sharePaid(paidPaise: number, city: CityId, beds: number[], people: Traveller[]): PaidShare | null {
-  const nights = nightsOf(stopFor(city));
+export function sharePaid(plan: TripPlan, paidPaise: number, city: CityId, beds: number[], people: Traveller[]): PaidShare | null {
+  const nights = nightsOf(stopFor(plan, city));
   if (beds.length !== nights.length || beds.some((n) => n <= 0)) return null;
   const nightly = shareOut(paidPaise, nights.length);
-  const plans = approvedOnly(people).map((p) => ({ id: p.id, nights: planFor(p).nights }));
+  const plans = approvedOnly(people).map((p) => ({ id: p.id, nights: planFor(plan, p).nights }));
   const sleepers = nights.map((night) => plans.filter((p) => p.nights.some((n) => n.night === night && n.city === city && n.need !== 'out')).map((p) => p.id));
   return { total: paidPaise, each: eachForAllNights(nightly, beds), owed: sleepers.every((s) => s.length > 0) ? splitStay(nightly, sleepers) : null };
 }
 
-/** An hour and a quarter's drive in traffic, and three hours at the airport. */
-const PATONG_TO_FLIGHT = 75 + 180;
-
-/** When to leave Patong for a flight home, rounded down to a quarter of an hour. Null if that would be the day before. */
-export function leavePatongBy(takeOff: string): string | null {
+/** When to set off for a flight, rounded down to a quarter of an hour. Null if that would be the day before. */
+export function leaveBy(takeOff: string, minutesBefore: number): string | null {
   const [h, m] = takeOff.split(':').map(Number) as [number, number];
-  const minutes = Math.floor((h * 60 + m - PATONG_TO_FLIGHT) / 15) * 15;
+  const minutes = Math.floor((h * 60 + m - minutesBefore) / 15) * 15;
   if (minutes < 0) return null;
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
 export type StayWarning = 'too-small' | 'over-budget' | 'minimum-stay' | 'sharing' | 'price-missing';
 
-export function stayWarnings(stay: Stay, beds: number[]): StayWarning[] {
+export function stayWarnings(plan: TripPlan, stay: Stay, beds: number[]): StayWarning[] {
   const warnings: StayWarning[] = [];
   const most = Math.max(0, ...beds);
   const cost = stayCost(stay, beds);
   if (stay.sleeps < most) warnings.push('too-small');
-  if (stay.minNights > nightsOf(stopFor(stay.city)).length) warnings.push('minimum-stay');
-  if (cost && cost.eachPerNight > BUDGET_EACH_PER_NIGHT) warnings.push('over-budget');
+  if (stay.minNights > nightsOf(stopFor(plan, stay.city)).length) warnings.push('minimum-stay');
+  if (cost && plan.budgetEachPerNight !== null && cost.eachPerNight > plan.budgetEachPerNight) warnings.push('over-budget');
   if (stay.doubleBeds + stay.singleBeds < most) warnings.push('sharing');
   if (!cost && nightlyCosts(stay) === null) warnings.push('price-missing');
   return warnings;
@@ -178,9 +173,9 @@ export interface CityVotes {
 }
 
 /** Counts votes for one city. Only people sleeping there have a say. */
-export function countVotes(city: CityId, stays: Stay[], votes: Vote[], people: Traveller[]): CityVotes {
+export function countVotes(plan: TripPlan, city: CityId, stays: Stay[], votes: Vote[], people: Traveller[]): CityVotes {
   const voters = new Set(
-    approvedOnly(people).filter((p) => planFor(p).nights.some((n) => n.need !== 'out' && cityOn(n.night) === city)).map((p) => p.id),
+    approvedOnly(people).filter((p) => planFor(plan, p).nights.some((n) => n.need !== 'out' && cityOn(plan, n.night) === city)).map((p) => p.id),
   );
   const options = stays.filter((s) => s.city === city);
   const ids = new Set(options.map((s) => s.id));
@@ -202,9 +197,9 @@ export function countVotes(city: CityId, stays: Stay[], votes: Vote[], people: T
 }
 
 /** Stays this person can still vote on: cities they sleep in that are not booked yet. */
-export function openVotes(person: Traveller, trip: { stays: Stay[]; stops: StopState[]; votes: Vote[] }): Stay[] {
+export function openVotes(plan: TripPlan, person: Traveller, trip: { stays: Stay[]; stops: StopState[]; votes: Vote[] }): Stay[] {
   if (!person.approved) return [];
-  const sleepsIn = new Set(planFor(person).nights.filter((n) => n.need !== 'out').map((n) => n.city));
+  const sleepsIn = new Set(planFor(plan, person).nights.filter((n) => n.need !== 'out').map((n) => n.city));
   const booked = new Set(trip.stops.filter((s) => s.bookedCount !== null).map((s) => s.city));
   const voted = new Set(trip.votes.filter((v) => v.personId === person.id).map((v) => v.stayId));
   return trip.stays.filter((s) => sleepsIn.has(s.city) && !booked.has(s.city) && !voted.has(s.id));
@@ -242,18 +237,19 @@ export function isTime(text: string): boolean {
 }
 
 /** Checks one flight, and that leaving comes after arriving. Returns plain-English problems by field. */
-export function checkFlight(leg: Leg, input: FlightInput, other: { date: string; time: string | null } | null): FlightErrors {
+export function checkFlight(plan: TripPlan, leg: Leg, input: FlightInput, other: { date: string; time: string | null } | null): FlightErrors {
   const errors: FlightErrors = {};
   const action = leg === 'in' ? 'land' : 'leave';
+  const [earliest, latest] = flightWindow(plan);
   if (!isDate(input.date)) errors.date = `Add the date you ${action}.`;
-  else if (input.date < EARLIEST_FLIGHT || input.date > LATEST_FLIGHT) {
-    errors.date = 'Pick a date from 12 to 20 October 2027.';
+  else if (input.date < earliest || input.date > latest) {
+    errors.date = `Pick a date from ${dateRange(earliest, latest)}.`;
   }
   if (input.time !== null && !isTime(input.time)) errors.time = 'Use a 24-hour time, such as 07:00.';
   if (input.flightNo !== null && !FLIGHT_NO.test(input.flightNo)) {
     errors.flightNo = 'Use the airline code and number, such as TG917.';
   }
-  if (input.airport !== null && !(input.airport in THAI_AIRPORTS)) errors.airport = 'Pick a Thai airport from the list.';
+  if (input.airport !== null && !Object.hasOwn(plan.airports, input.airport)) errors.airport = 'Pick an airport from the list.';
 
   if (!errors.date && !errors.time && other) {
     const [landing, leaving] = leg === 'in' ? [input, other] : [other, input];

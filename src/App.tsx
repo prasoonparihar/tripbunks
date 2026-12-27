@@ -2,7 +2,10 @@ import { BedDouble, CalendarDays, Palmtree, SlidersHorizontal } from 'lucide-rea
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isFinished } from '../shared/api';
+import { firstDay, lastDay } from '../shared/itinerary';
+import { dateRange } from '../shared/words';
 import { useTrip } from './lib/hooks';
+import { ANY_PICTURE } from './lib/look';
 import { BecomeAdmin } from './screens/BecomeAdmin';
 import { Cover } from './screens/Cover';
 import { Done } from './screens/Done';
@@ -43,6 +46,10 @@ type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | {
 
 export function App() {
   const { trip, problem, refresh } = useTrip();
+  const title = trip && `${trip.plan.name}, ${dateRange(firstDay(trip.plan), lastDay(trip.plan))}`;
+  useEffect(() => {
+    if (title) document.title = title;
+  }, [title]);
   const [tab, setTab] = useState(tabInAddress);
   const [invite, setInvite] = useState(inviteInAddress);
   const [notNow, setNotNow] = useState(false);
@@ -74,7 +81,7 @@ export function App() {
     const needsLink = problem?.status === 401;
     return (
       <main className="cover">
-        <CityPhoto city="bangkok" className="cover-photo is-on" eager />
+        <CityPhoto picture={ANY_PICTURE} className="cover-photo is-on" eager />
         <div className="cover-shade" />
         {problem && (
           <div className="cover-body">
@@ -98,7 +105,7 @@ export function App() {
   if (!me) {
     const purpose = invite ? 'invite' : !trip.owner ? null : trip.people.some((p) => p.admin) ? 'owner' : 'set-up';
     return (
-      <FacesOf people={trip.people}>
+      <FacesOf plan={trip.plan} people={trip.people}>
         <Cover trip={trip} purpose={purpose} refresh={refresh} />
       </FacesOf>
     );
@@ -107,6 +114,7 @@ export function App() {
   if (!trip.admin && (invite || (trip.owner && !notNow))) {
     return (
       <BecomeAdmin
+        picture={trip.plan.stops[0]!.picture}
         me={me}
         invite={invite}
         refresh={refresh}
@@ -120,14 +128,14 @@ export function App() {
 
   if (view?.kind === 'flow') {
     return (
-      <FacesOf people={trip.people}>
+      <FacesOf plan={trip.plan} people={trip.people}>
         <Flow key={view.step} me={me} start={view.step} single={view.single} refresh={refresh} onClose={() => setView({ kind: 'tabs' })} onFinish={() => setView({ kind: 'done' })} />
       </FacesOf>
     );
   }
   if (view?.kind === 'done') {
     return (
-      <FacesOf people={trip.people}>
+      <FacesOf plan={trip.plan} people={trip.people}>
         <Done
           me={me}
           trip={trip}
@@ -141,7 +149,7 @@ export function App() {
   }
 
   return (
-    <FacesOf people={trip.people}>
+    <FacesOf plan={trip.plan} people={trip.people}>
       <nav className="dock" aria-label="Main">
         {tabs.map(({ id, label, Icon }) => (
           <a key={id} href={`#${id}`} aria-current={open === id ? 'page' : undefined}>

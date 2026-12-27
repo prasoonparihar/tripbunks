@@ -1,3 +1,4 @@
+import { DEMO } from '../../shared/demo';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bedsFor, headcounts } from '../../shared/beds';
 import { stayCost, whosWhere } from '../../shared/trip';
@@ -7,7 +8,7 @@ import { DATA, Phone, confirmAll, flight, admin, reset, seed, signedIn } from '.
 beforeEach(reset);
 
 const start = (trip: TripState) => Object.fromEntries(trip.stops.map((s) => [s.city, s.startCount])) as Record<'bangkok' | 'pattaya' | 'phuket', number>;
-const beds = (trip: TripState) => headcounts(trip.people, start(trip)).map((c) => c.beds);
+const beds = (trip: TripState) => headcounts(DEMO, trip.people, start(trip)).map((c) => c.beds);
 const person = (trip: TripState, id: string) => trip.people.find((p) => p.id === id)!;
 
 describe('flights', () => {
@@ -24,17 +25,17 @@ describe('flights', () => {
   it("changes the headcount, the cost and who's where together when a ticket has a new landing date", async () => {
     const before = await new Phone().trip();
     const villa = before.stays.find((s) => s.id === 'hkt-1')!;
-    const costBefore = stayCost(villa, bedsFor('phuket', headcounts(before.people, start(before))))!;
+    const costBefore = stayCost(villa, bedsFor(DEMO, 'phuket', headcounts(DEMO, before.people, start(before))))!;
 
     // Noor's ticket says the 17th, not the 13th.
     const phone = await signedIn('noor');
     await confirmAll(phone, ['2027-10-17', '09:00'], ['2027-10-19', '17:00']);
 
     const after = await new Phone().trip();
-    const phuket = bedsFor('phuket', headcounts(after.people, start(after)));
+    const phuket = bedsFor(DEMO, 'phuket', headcounts(DEMO, after.people, start(after)));
     expect(beds(after)).toEqual([3, 5, 5, 7, 8, 8]);
     expect(stayCost(villa, phuket)!.each).toBeGreaterThan(costBefore.each);
-    const names = whosWhere(after.people).map((d) => d.sleeping.flatMap((s) => s.people.map((p) => p.name)).includes('Noor'));
+    const names = whosWhere(DEMO, after.people).map((d) => d.sleeping.flatMap((s) => s.people.map((p) => p.name)).includes('Noor'));
     expect(names).toEqual([false, false, false, false, true, true, false]);
   });
 
@@ -93,14 +94,14 @@ describe('nights', () => {
     const phone = await signedIn('vikram');
     await phone.call('PUT', '/api/me/flights', { in: flight('2027-10-14', '22:00'), out: flight('2027-10-19') });
     expect((await phone.call('PUT', '/api/me/nights', { answers: {}, arrivalChoice: null })).status).toBe(400);
-    expect((await phone.call('PUT', '/api/me/nights', { answers: {}, arrivalChoice: 'bangkok' })).status).toBe(200);
-    const thursday = whosWhere((await phone.trip()).people)[1]!.sleeping;
+    expect((await phone.call('PUT', '/api/me/nights', { answers: {}, arrivalChoice: 'near' })).status).toBe(200);
+    const thursday = whosWhere(DEMO, (await phone.trip()).people)[1]!.sleeping;
     expect(thursday.find((s) => s.city === 'bangkok')!.people.map((p) => p.name)).toEqual(['Vikram']);
   });
 
   it('forgets the arrival choice when the landing changes', async () => {
     const phone = await signedIn('vikram');
-    await confirmAll(phone, ['2027-10-14', '22:00'], ['2027-10-19', null], {}, 'bangkok');
+    await confirmAll(phone, ['2027-10-14', '22:00'], ['2027-10-19', null], {}, 'near');
     await phone.call('PUT', '/api/me/flights', { in: flight('2027-10-14', '09:00') });
     expect(person(await phone.trip(), 'vikram')).toMatchObject({ arrivalChoice: null, nightsConfirmed: false });
   });
@@ -116,7 +117,7 @@ describe('nights', () => {
   it('counts a "maybe" as a bed until they decide', async () => {
     await confirmAll(await signedIn('maya'), ['2027-10-13', '10:00'], ['2027-10-18', null], { '2027-10-14': 'maybe' });
     const trip = await new Phone().trip();
-    expect(headcounts(trip.people, start(trip))[1]).toMatchObject({ unsure: 1 });
+    expect(headcounts(DEMO, trip.people, start(trip))[1]).toMatchObject({ unsure: 1 });
   });
 
   it.each([{ '2027-10-19': 'in' }, { '2027-10-13': 'yes' }, { __proto__x: 'in' }])('refuses %j', async (answers) => {

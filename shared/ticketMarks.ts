@@ -1,4 +1,5 @@
 /** Finds airports, dates, times and flight numbers in the text of a ticket, and where each one is. */
+import { addDays } from './itinerary';
 import type { Leg } from './types';
 
 const AIRPORTS = new Set(
@@ -68,7 +69,7 @@ export function tidy(raw: string): string {
     .replace(/(?<![A-Za-z0-9])[OoQ](\d)([:.]\d\d)/g, '0$1$2')
     .replace(/(?<!\d)(\d{1,2}):[OoQ](\d)(?!\d)/g, '$1:0$2')
     .replace(/(?<!\d)(\d{1,2}):(\d)[OoQ](?![A-Za-z0-9])/g, '$1:$20')
-    .replace(/(?<![A-Za-z0-9])[lI|](\d)(?=[\s-]?oct)/gi, '1$1');
+    .replace(/(?<![A-Za-z0-9])[lI|](\d)(?=[\s-]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/gi, '1$1');
 }
 
 /** Whether two mentions of one place are really the same mention, as in "Bangkok (BKK) Suvarnabhumi". */
@@ -98,20 +99,33 @@ export function findAirports(text: string): Airport[] {
   return found.sort((a, b) => a.at - b.at);
 }
 
-export function findDates(text: string): Day[] {
+const MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'may', 'june?', 'july?', 'aug(?:ust)?', 'sept?(?:ember)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'];
+
+/** Finds dates near the given ones. Others, such as the day it was booked, are left out. */
+export function findDates(text: string, [earliest, latest]: readonly [string, string]): Day[] {
+  const [from, to] = [addDays(earliest, -2), addDays(latest, 3)];
+  const years = [...new Set([from, to].map((d) => d.slice(0, 4)))];
   const found: Day[] = [];
   const add = (m: RegExpMatchArray, d: number, month: number, year: string | undefined) => {
-    const y = year === undefined ? 2027 : Number(year.length === 2 ? `20${year}` : year);
-    const date = `${y}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    if (date < '2027-10-10' || date > '2027-10-23') return;
+    // Tickets often leave the year out. Only one can fit, even for a trip over New Year.
+    const tries = year === undefined ? years : [year.length === 2 ? `20${year}` : year];
+    const date = tries.map((y) => `${y}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`).find((x) => x >= from && x <= to);
+    if (!date || addDays(date, 0) !== date) return;
     const mark = { date, at: m.index!, end: m.index! + m[0].length };
     if (!found.some((f) => f.at < mark.end && mark.at < f.end)) found.push(mark);
   };
-  // Not after a colon: in "09:12, October 14" the 12 is minutes, not a day.
-  for (const m of text.matchAll(/(?<!\d)(?<!\d[:.])(\d{1,2})(?:st|nd|rd|th)?[\s\-.,/]{0,3}oct(?:ober)?(?![a-z])(?:[\s\-.,/']{0,3}(20\d\d|27)(?![\d:]))?/gi)) add(m, Number(m[1]), 10, m[2]);
-  for (const m of text.matchAll(/(?<![a-z])oct(?:ober)?[\s.]{0,2}(\d{1,2})(?:st|nd|rd|th)?(?![\d:])(?:[\s,]{1,3}(20\d\d)(?![\d:]))?/gi)) add(m, Number(m[1]), 10, m[2]);
+  const yy = years.map((y) => y.slice(2)).join('|');
+  // Only the trip's own months, so words such as "may" and "mar" rarely get in the way.
+  const months = new Set<number>();
+  for (let day = from; day <= to; day = addDays(day, 1)) months.add(Number(day.slice(5, 7)));
+  for (const month of months) {
+    const name = MONTHS[month - 1]!;
+    // Not after a colon: in "09:12, October 14" the 12 is minutes, not a day.
+    for (const m of text.matchAll(new RegExp(`(?<!\\d)(?<!\\d[:.])(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-.,/]{0,3}${name}(?![a-z])(?:[\\s\\-.,/']{0,3}(20\\d\\d|${yy})(?![\\d:]))?`, 'gi'))) add(m, Number(m[1]), month, m[2]);
+    for (const m of text.matchAll(new RegExp(`(?<![a-z])${name}[\\s.]{0,2}(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:])(?:[\\s,]{1,3}(20\\d\\d)(?![\\d:]))?`, 'gi'))) add(m, Number(m[1]), month, m[2]);
+  }
   for (const m of text.matchAll(/(?<!\d)(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/g)) add(m, Number(m[3]), Number(m[2]), m[1]);
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d|27)(?![\d:])/g)) {
+  for (const m of text.matchAll(new RegExp(`(?<!\\d)(\\d{1,2})[-/.](\\d{1,2})[-/.](20\\d\\d|${yy})(?![\\d:])`, 'g'))) {
     add(m, Number(m[1]), Number(m[2]), m[3]);
     add(m, Number(m[2]), Number(m[1]), m[3]); // month first
   }

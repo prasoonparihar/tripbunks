@@ -3,8 +3,8 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { isReady, type PersonView, type TripState } from '../../shared/api';
 import { approvedOnly, planFor } from '../../shared/beds';
-import { STOPS, nightsOf } from '../../shared/itinerary';
-import { count, shortDay } from '../../shared/words';
+import { firstDay, nightsOf, type Stop } from '../../shared/itinerary';
+import { count, longDay, monthOf, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { Avatar, AvatarStack, CityPhoto, PinInput, Problem } from '../ui';
@@ -22,32 +22,33 @@ const PURPOSE = {
 export function Cover({ trip, purpose, refresh }: { trip: TripState; purpose: Purpose; refresh: () => Promise<void> }) {
   const [slide, setSlide] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const stop = STOPS[slide]!;
-  const there = (city: (typeof STOPS)[number]) => approvedOnly(trip.people).filter((p) => planFor(p).nights.some((n) => n.need !== 'out' && n.city === city.city)).map((p) => p.id);
+  const { stops } = trip.plan;
+  const stop = stops[slide] ?? stops[0]!;
+  const there = (city: Stop) => approvedOnly(trip.people).filter((p) => planFor(trip.plan, p).nights.some((n) => n.need !== 'out' && n.city === city.city)).map((p) => p.id);
 
   return (
     <main className={picked ? 'cover is-paused' : 'cover'}>
-      {STOPS.map((s, i) => (
-        <CityPhoto key={s.city} city={s.city} className={i === slide ? 'cover-photo is-on' : 'cover-photo'} eager={i === 0} />
+      {stops.map((s, i) => (
+        <CityPhoto key={s.city} picture={s.picture} className={i === slide ? 'cover-photo is-on' : 'cover-photo'} eager={i === 0} />
       ))}
       <div className="cover-shade" />
 
       <div className="cover-top">
         <div className="story-bars" role="group" aria-label="Cities">
-          {STOPS.map((s, i) => (
+          {stops.map((s, i) => (
             <button key={s.city} type="button" className={i < slide ? 'is-past' : i === slide ? 'is-now' : ''} aria-label={s.name} aria-pressed={i === slide} onClick={() => setSlide(i)}>
-              <span key={`${s.city}-${slide}`} onAnimationEnd={() => setSlide((slide + 1) % STOPS.length)} />
+              <span key={`${s.city}-${slide}`} onAnimationEnd={() => setSlide((slide + 1) % stops.length)} />
             </button>
           ))}
         </div>
-        <p className="cover-brand">Thailand, October 2027</p>
+        <p className="cover-brand">{trip.plan.name}, {monthOf(firstDay(trip.plan))}</p>
       </div>
 
       <div className="cover-body">
         <header key={stop.city} className="cover-title">
           <h1>{stop.name}</h1>
           <p>
-            {shortDay(stop.checkIn)} to {shortDay(stop.checkOut)} October, {count(nightsOf(stop).length, 'night')}
+            {shortDay(stop.checkIn)} to {longDay(stop.checkOut)}, {count(nightsOf(stop).length, 'night')}
           </p>
           <p className="cover-people">
             <AvatarStack ids={there(stop)} size={34} />

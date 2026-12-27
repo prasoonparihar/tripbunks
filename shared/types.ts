@@ -1,6 +1,7 @@
 /** Types shared by the Worker, the site and the tests. */
 
-export type CityId = 'bangkok' | 'pattaya' | 'phuket';
+/** A place on the trip. */
+export type CityId = string;
 export type Need = 'in' | 'maybe' | 'out';
 export type Leg = 'in' | 'out';
 
@@ -8,19 +9,19 @@ export type Leg = 'in' | 'out';
 export type FlightSource = 'sheet' | 'typed' | 'ticket';
 
 /**
- * Dates and times are Thai local wall-clock text, exactly as printed on the
+ * Dates and times are local wall-clock text, exactly as printed on the
  * ticket. They are never converted between time zones.
  */
 export interface Flight {
   date: string; // YYYY-MM-DD
   time: string | null; // HH:MM, or null while it is missing
   flightNo: string | null;
-  airport: string | null; // the Thai airport: where they land, or where they leave from
+  airport: string | null; // where they land, or where they leave from
   source: FlightSource;
 }
 
-/** What someone landing on the 14th or later wants on the night they land. */
-export type ArrivalChoice = 'straight' | 'rest' | 'bangkok' | 'late-ride';
+/** What someone wants when they land in one place and the group is already in the next. "near" is a bed where they land. */
+export type ArrivalChoice = 'straight' | 'rest' | 'near' | 'late-ride';
 
 export interface NightAnswer {
   night: string;

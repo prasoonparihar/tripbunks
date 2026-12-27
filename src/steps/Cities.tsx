@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { currentFlight, planFor, type NightPlan } from '../../shared/beds';
-import { STOPS, cityOn, nightsOf } from '../../shared/itinerary';
+import { currentFlight, landsBehind, planFor, type NightPlan } from '../../shared/beds';
+import { cityOn, nightsOf, stopFor } from '../../shared/itinerary';
 import { reasonFor } from '../../shared/reasons';
 import type { ArrivalChoice, Need, Traveller } from '../../shared/types';
 import { count, shortDay } from '../../shared/words';
@@ -9,7 +9,7 @@ import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { photo } from '../lib/look';
 import { FlowFoot, type StepProps } from '../screens/Flow';
-import { Problem, Segments, type Option } from '../ui';
+import { Problem, Segments, usePlan, type Option } from '../ui';
 
 const NEEDS: readonly Option<Need>[] = [
   { value: 'in', label: "I'm in" },
@@ -26,6 +26,7 @@ const summary = (nights: NightPlan[]): Need | null => {
 };
 
 export function Cities({ me, refresh, onSaved }: StepProps) {
+  const trip = usePlan();
   const [answers, setAnswers] = useState<Record<string, Need>>(() => Object.fromEntries(me.answers.filter((a) => a.by === 'self').map((a) => [a.night, a.answer])));
   const [choice, setChoice] = useState<ArrivalChoice | null>(me.arrivalChoice);
   const [byNight, setByNight] = useState<string | null>(null);
@@ -39,11 +40,14 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
     answers: [...setByOrganiser.filter((a) => !(a.night in own)), ...Object.entries(own).map(([night, answer]) => ({ night, answer, by: 'self' as const }))],
   });
   const draft = draftWith(answers, choice);
-  const plan = planFor(draft);
+  const plan = planFor(trip, draft);
   const [landing, leaving] = [currentFlight(me, 'in'), currentFlight(me, 'out')];
 
+  const behind = landsBehind(trip, me);
+  const landsAt = behind ? stopFor(trip, behind).name : '';
+
   // Which questions apply, whether or not they've been answered yet.
-  const asked = planFor(draftWith({}, null)).questions;
+  const asked = planFor(trip, draftWith({}, null)).questions;
   const arrival = asked.find((q) => q.kind === 'arrival-choice' || q.kind === 'late-arrival');
   const lastBed = asked.find((q) => q.kind === 'last-bed');
   const open = plan.questions.filter((q) => q.kind === 'late-arrival' || q.kind === 'last-bed');
@@ -51,7 +55,7 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
   /** Keeps an answer only when it differs from what the flights already say. */
   const answer = (nights: string[], need: Need) => {
     const others = Object.fromEntries(Object.entries(answers).filter(([night]) => !nights.includes(night)));
-    const byDefault = planFor(draftWith(others, choice)).nights;
+    const byDefault = planFor(trip, draftWith(others, choice)).nights;
     const said = nights.filter((night) => {
       const n = byDefault.find((x) => x.night === night)!;
       return n.need !== need || n.why === 'organiser' || night === lastBed?.night;
@@ -71,16 +75,16 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
       <h1>Where are you joining?</h1>
       <p className="lead">We've filled this in from your flights. Change anything that's wrong.</p>
       <ul className="cities">
-        {STOPS.map((stop) => {
+        {trip.stops.map((stop) => {
           const nights = plan.nights.filter((n) => nightsOf(stop).includes(n.night));
           const possible = nights.filter((n) => !outside(n) || n.night in answers);
-          const reason = nights.map((n) => reasonFor(n, draft)).find(Boolean);
+          const reason = nights.map((n) => reasonFor(trip, n, draft)).find(Boolean);
           const expanded = byNight === stop.city;
-          const asksArrival = arrival && cityOn(arrival.night) === stop.city;
-          const asksLast = lastBed && cityOn(lastBed.night) === stop.city;
+          const asksArrival = arrival && cityOn(trip, arrival.night) === stop.city;
+          const asksLast = lastBed && cityOn(trip, lastBed.night) === stop.city;
           return (
             <li key={stop.city} className={summary(nights) === 'out' ? 'city-card is-out' : 'city-card'}>
-              <div className="city-photo" style={{ backgroundImage: `url(${photo(stop.city, 'card')})` }}>
+              <div className="city-photo" style={{ backgroundImage: `url(${photo(stop.picture, 'card')})` }}>
                 <h2>{stop.name}</h2>
                 <p>
                   {shortDay(stop.checkIn)} to {shortDay(stop.checkOut)} · {count(nights.length, 'night')}
@@ -94,19 +98,19 @@ export function Cities({ me, refresh, onSaved }: StepProps) {
 
                 {asksArrival && (
                   <Ask<ArrivalChoice>
-                    question={arrival.kind === 'late-arrival' ? `You land in Bangkok at ${landing.time}. What would you like?` : 'You land in Bangkok that day. What suits you?'}
+                    question={arrival.kind === 'late-arrival' ? `You land in ${landsAt} at ${landing.time}. What would you like?` : `You land in ${landsAt} that day. What suits you?`}
                     value={choice ?? (arrival.kind === 'arrival-choice' ? 'straight' : null)}
                     onChange={setChoice}
                     options={
                       arrival.kind === 'late-arrival'
                         ? [
-                            { value: 'bangkok', label: 'A bed in Bangkok' },
+                            { value: 'near', label: `A bed in ${landsAt}` },
                             { value: 'late-ride', label: 'A late ride to join you' },
                           ]
                         : [
-                            { value: 'straight', label: 'Straight to Pattaya' },
-                            { value: 'rest', label: 'Rest in Bangkok first' },
-                            { value: 'bangkok', label: 'Sleep in Bangkok' },
+                            { value: 'straight', label: `Straight to ${stop.name}` },
+                            { value: 'rest', label: `Rest in ${landsAt} first` },
+                            { value: 'near', label: `Sleep in ${landsAt}` },
                           ]
                     }
                   />

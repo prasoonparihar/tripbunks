@@ -1,10 +1,10 @@
 /** Says why someone does or doesn't have a bed on a night, in a sentence they can check. */
-import { EARLY_CHECK_IN_BEFORE, SMALL_HOURS_END, currentFlight, firstNightAfter, type NightPlan } from './beds';
-import { THAI_AIRPORTS, addDays } from './itinerary';
+import { EARLY_CHECK_IN_BEFORE, SMALL_HOURS_END, currentFlight, firstNightAfter, landsIn, type NightPlan } from './beds';
+import { addDays, type TripPlan } from './itinerary';
 import type { Traveller } from './types';
 import { shortDay } from './words';
 
-export function reasonFor(plan: NightPlan, person: Traveller): string | null {
+export function reasonFor(trip: TripPlan, plan: NightPlan, person: Traveller): string | null {
   const landing = currentFlight(person, 'in');
   const leaving = currentFlight(person, 'out');
   if (!landing || !leaving) return null;
@@ -20,7 +20,7 @@ export function reasonFor(plan: NightPlan, person: Traveller): string | null {
     case 'after-leaving':
       return `You fly home on ${shortDay(leaving.date)}.`;
     case 'lands-elsewhere':
-      return `You land at ${THAI_AIRPORTS[landing.airport ?? '']?.name ?? 'another airport'}, and the group isn't there yet.`;
+      return `You land at ${trip.airports[landing.airport ?? '']?.name ?? 'another airport'}, and the group isn't there yet.`;
     case 'no-flights':
       return null;
     case 'staying':
@@ -30,7 +30,7 @@ export function reasonFor(plan: NightPlan, person: Traveller): string | null {
   if (plan.night === firstNightAfter(landing)) {
     if (landing.time === null) return `You land on ${shortDay(landing.date)}. Add the time once you know it.`;
     if (landing.time < SMALL_HOURS_END) return `You land at ${landing.time} on ${shortDay(landing.date)}, so your room will be ready when you arrive.`;
-    if (plan.city === 'bangkok' && landing.time < EARLY_CHECK_IN_BEFORE) {
+    if (plan.city === landsIn(trip, landing) && landing.time < EARLY_CHECK_IN_BEFORE) {
       return `You land at ${landing.time}. Rooms usually open at 14:00, so we'll ask to check in early.`;
     }
     return `You land at ${landing.time}.`;

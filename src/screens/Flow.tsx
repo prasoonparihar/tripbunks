@@ -2,10 +2,9 @@
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { isFinished, type PersonView } from '../../shared/api';
-import type { CityId } from '../../shared/types';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
-import { CityPhoto } from '../ui';
+import { CityPhoto, usePlan } from '../ui';
 import { Cities } from '../steps/Cities';
 import { Flights } from '../steps/Flights';
 import { Room } from '../steps/Room';
@@ -13,7 +12,6 @@ import { Room } from '../steps/Room';
 export const STEPS = ['flights', 'nights', 'prefs'] as const;
 export type Step = (typeof STEPS)[number];
 export const STEP_NAMES: Record<Step, string> = { flights: 'Flights', nights: 'Cities', prefs: 'Room' };
-const BACKDROP: Record<Step, CityId> = { flights: 'bangkok', nights: 'pattaya', prefs: 'phuket' };
 
 /** What each step hands to the bar at the bottom of the screen. */
 export interface StepProps {
@@ -31,8 +29,9 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
   onClose: () => void;
   onFinish: () => void;
 }) {
+  const { stops } = usePlan();
   const [step, setStep] = useState<Step>(start);
-  const [phuketFlight, setPhuketFlight] = useState(false);
+  const [groupFlight, setGroupFlight] = useState(false);
   const { save } = useSave(refresh);
   const index = STEPS.indexOf(step);
 
@@ -49,8 +48,8 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
     else onFinish();
   };
 
-  const onPhuketFlight = useCallback(() => {
-    setPhuketFlight(true);
+  const onGroupFlight = useCallback(() => {
+    setGroupFlight(true);
     const prefs = me.private?.prefs;
     if (prefs && !prefs.phuketFlight) void save(() => api.savePrefs({ ...prefs, phuketFlight: true }));
   }, [me.private?.prefs, save]);
@@ -59,7 +58,7 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
   return (
     <div className="flow">
       <aside className="flow-photo" aria-hidden="true">
-        <CityPhoto key={step} city={BACKDROP[step]} />
+        <CityPhoto key={step} picture={stops[index % stops.length]!.picture} />
       </aside>
       <main className="flow-main">
         <header className="flow-head">
@@ -82,9 +81,9 @@ export function Flow({ me, start, single, refresh, onClose, onFinish }: {
           )}
         </header>
         <div className="flow-step" key={step}>
-          {step === 'flights' && <Flights {...props} onPhuketFlight={onPhuketFlight} />}
+          {step === 'flights' && <Flights {...props} onGroupFlight={onGroupFlight} />}
           {step === 'nights' && <Cities {...props} />}
-          {step === 'prefs' && <Room {...props} phuketFlight={phuketFlight} />}
+          {step === 'prefs' && <Room {...props} phuketFlight={groupFlight} />}
         </div>
       </main>
     </div>

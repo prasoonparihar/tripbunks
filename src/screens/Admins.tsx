@@ -54,7 +54,7 @@ export function Admins({ trip, refresh }: { trip: TripState; refresh: Refresh })
       {made && (
         <div className="note" role="group" aria-label="Admin link">
           <p>{made.person.id === trip.me ? 'Open this on your other device.' : `Send this to ${made.person.name}, not to the group.`} You won't see it again.</p>
-          <Share message={adminMessage(`${location.origin}/t/${groupCode()}#admin/${made.code}`, made.person.name)} />
+          <Share message={adminMessage(trip.plan, `${location.origin}/t/${groupCode()}#admin/${made.code}`, made.person.name)} />
         </div>
       )}
       <button type="button" className="text-button" disabled={saving} onClick={() => void makeLink(trip.people.find((p) => p.id === trip.me)!)}>

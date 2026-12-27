@@ -2,14 +2,24 @@
 import { Check, Copy, MessageCircle } from 'lucide-react';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { PersonView } from '../shared/api';
-import { stopFor } from '../shared/itinerary';
+import { stopFor, type TripPlan } from '../shared/itinerary';
 import { formatBaht, formatRupees, toPaise, toSatang, type Rate } from '../shared/money';
 import type { CityId } from '../shared/types';
 import { initialsFor } from '../shared/words';
 import type { CallError } from './lib/api';
 import { TINTS, photo } from './lib/look';
 
-export const cityName = (city: CityId): string => stopFor(city).name;
+const PlanContext = createContext<TripPlan | null>(null);
+
+/** The trip everyone is looking at. Only used inside FacesOf. */
+export function usePlan(): TripPlan {
+  const plan = useContext(PlanContext);
+  if (!plan) throw new Error('usePlan needs FacesOf around it');
+  return plan;
+}
+
+/** Each place has a colour of its own, by its position on the route. */
+export const tone = (plan: TripPlan, city: CityId): number => (plan.stops.findIndex((s) => s.city === city) % 4) + 1;
 
 // ---------- People ----------
 
@@ -20,7 +30,8 @@ interface Face {
 }
 const Faces = createContext<ReadonlyMap<string, Face>>(new Map());
 
-export function FacesOf({ people, children }: { people: PersonView[]; children: ReactNode }) {
+/** Gives everything inside it the trip's plan, and a colour and initials for each person. */
+export function FacesOf({ plan, people, children }: { plan: TripPlan; people: PersonView[]; children: ReactNode }) {
   const names = people.map((p) => `${p.id}|${p.name}`).join();
   const faces = useMemo(() => {
     const initials = initialsFor(people.map((p) => p.name));
@@ -28,7 +39,11 @@ export function FacesOf({ people, children }: { people: PersonView[]; children: 
     // Only the names matter here, and the list is rebuilt on every refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [names]);
-  return <Faces value={faces}>{children}</Faces>;
+  return (
+    <PlanContext value={plan}>
+      <Faces value={faces}>{children}</Faces>
+    </PlanContext>
+  );
 }
 
 export function Avatar({ id, size = 36, ready }: { id: string; size?: number; ready?: boolean }) {
@@ -82,9 +97,10 @@ export function Rupees({ paise, rate }: { paise: number; rate: Rate }) {
 }
 
 export function CityChip({ city }: { city: CityId }) {
+  const plan = usePlan();
   return (
-    <span className="city-chip" data-city={city}>
-      {cityName(city)}
+    <span className="city-chip" data-place={tone(plan, city)}>
+      {stopFor(plan, city).name}
     </span>
   );
 }
@@ -98,11 +114,11 @@ export function Problem({ problem }: { problem: CallError | null }) {
 }
 
 /** A photo that suits the screen: tall on phones, wide on desktops. Decorative, so hidden from screen readers. */
-export function CityPhoto({ city, className, eager = false }: { city: CityId; className?: string; eager?: boolean }) {
+export function CityPhoto({ picture, className, eager = false }: { picture: string; className?: string; eager?: boolean }) {
   return (
     <picture className={className}>
-      <source media="(min-width: 900px)" srcSet={photo(city, 'wide')} />
-      <img src={photo(city, 'tall')} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" fetchPriority={eager ? 'high' : 'auto'} />
+      <source media="(min-width: 900px)" srcSet={photo(picture, 'wide')} />
+      <img src={photo(picture, 'tall')} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" fetchPriority={eager ? 'high' : 'auto'} />
     </picture>
   );
 }

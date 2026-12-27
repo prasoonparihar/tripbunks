@@ -2,8 +2,8 @@
 import { ExternalLink, KeyRound, LogOut, MapPin, Navigation, Phone, PlaneTakeoff, Wallet } from 'lucide-react';
 import { isWebLink, type PersonView, type StopState, type TripState } from '../../shared/api';
 import { currentFlight, planFor } from '../../shared/beds';
-import { GROUP_FLIGHT, nightsOf, type Stop } from '../../shared/itinerary';
-import { leavePatongBy, sharePaid } from '../../shared/trip';
+import { nightsOf, type Stop } from '../../shared/itinerary';
+import { leaveBy, sharePaid } from '../../shared/trip';
 import type { Stay } from '../../shared/types';
 import { count, shortDay } from '../../shared/words';
 import { GUIDES, mapRoute, mapSearch } from '../lib/guide';
@@ -11,25 +11,27 @@ import { stayPhoto } from '../lib/look';
 import { Money, Rupees } from '../ui';
 
 export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop: Stop; state: StopState; beds: number[]; me: PersonView; trip: TripState }) {
+  const { plan } = trip;
+  const { together } = plan;
   const booking = state.booking;
-  const picture = stayPhoto(stay);
+  const picture = stayPhoto(plan, stay);
   const guide = GUIDES[stop.city];
   const booker = trip.people.find((p) => p.id === state.bookedBy);
-  const share = booking?.paidPaise ? sharePaid(booking.paidPaise, stop.city, beds, trip.people) : null;
+  const share = booking?.paidPaise ? sharePaid(plan, booking.paidPaise, stop.city, beds, trip.people) : null;
   const mine = share?.owed?.get(me.id);
-  const myNights = planFor(me).nights.filter((n) => n.city === stop.city && n.need !== 'out').length;
+  const myNights = planFor(plan, me).nights.filter((n) => n.city === stop.city && n.need !== 'out').length;
 
   const address = booking?.address ?? null;
   const route = address && isWebLink(address) ? address : guide ? mapRoute(guide.from, address ?? guide.area) : address ? mapSearch(address) : null;
   const home = currentFlight(me, 'out');
-  const leaveBy = home?.airport === 'HKT' && home.time ? leavePatongBy(home.time) : null;
+  const setOffAt = guide && home?.time && home.airport === guide.home.airport ? leaveBy(home.time, guide.home.minutes) : null;
 
   return (
     <div className="villa">
       <section className="villa-top" aria-labelledby="booked-name">
         <div className="stay-photo">
           <img src={picture.src} alt={picture.isStay ? `${stay.name}, from its listing` : ''} />
-          {!picture.isStay && <span className="photo-note">Photo of {stop.name}, not the {stop.city === 'bangkok' ? 'hotel' : 'villa'}</span>}
+          {!picture.isStay && <span className="photo-note">Photo of {stop.name}, not the place itself</span>}
           <span className="stay-flag">Booked</span>
         </div>
         <div className="villa-text">
@@ -97,13 +99,15 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
         {guide && (
           <section className="card" aria-labelledby="there-title">
             <h3 id="there-title">
-              <Navigation size={19} aria-hidden="true" /> Getting there, {shortDay(GROUP_FLIGHT.date)}
+              <Navigation size={19} aria-hidden="true" /> Getting there, {shortDay(stop.checkIn)}
             </h3>
             <ol className="timeline">
-              <li>
-                <strong>{GROUP_FLIGHT.leaves}</strong>
-                <span>{GROUP_FLIGHT.flightNo} leaves Don Mueang</span>
-              </li>
+              {together?.toCity === stop.city && (
+                <li>
+                  <strong>{together.leaves}</strong>
+                  <span>{together.flightNo} leaves {plan.airports[together.from]?.name ?? together.from}</span>
+                </li>
+              )}
               {guide.steps.map((s) => (
                 <li key={s.time}>
                   <strong>{s.time}</strong>
@@ -131,14 +135,14 @@ export function Booked({ stay, stop, state, beds, me, trip }: { stay: Stay; stop
             <h3 id="home-title">
               <LogOut size={19} aria-hidden="true" /> Getting home
             </h3>
-            {leaveBy && home ? (
+            {setOffAt && home ? (
               <p>
-                <PlaneTakeoff size={16} aria-hidden="true" /> Your flight is at {home.time} on {shortDay(home.date)}, so leave Patong by <strong>{leaveBy}</strong>.
+                <PlaneTakeoff size={16} aria-hidden="true" /> Your flight is at {home.time} on {shortDay(home.date)}, so leave {guide.home.leave} by <strong>{setOffAt}</strong>.
               </p>
             ) : (
-              <p>Leave Patong at least 4 hours 15 minutes before a flight from Phuket.</p>
+              <p>Leave {guide.home.leave} at least {Math.floor(guide.home.minutes / 60)} hours {guide.home.minutes % 60} minutes before a flight from {plan.airports[guide.home.airport]?.name}.</p>
             )}
-            <p className="hint">That allows 1 h 15 min on the road and 3 hours at the airport.</p>
+            <p className="hint">{guide.home.why}</p>
             <h4>Nearby</h4>
             <ul className="places">
               {guide.nearby.map((p) => (

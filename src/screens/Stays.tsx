@@ -3,38 +3,39 @@ import { BedDouble, BedSingle, Check, ExternalLink, Heart, ThumbsDown, ThumbsUp,
 import { useState } from 'react';
 import type { PersonView, StopState, TripState } from '../../shared/api';
 import { bedsFor, headcounts, planFor } from '../../shared/beds';
-import { STOPS, nightsOf } from '../../shared/itinerary';
+import { nightsOf, stopFor, type TripPlan } from '../../shared/itinerary';
 import type { CityId, Stay, VoteValue } from '../../shared/types';
 import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../shared/trip';
 import { count, longDay, overNights, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { stayPhoto } from '../lib/look';
-import { AvatarStack, Money, Problem, cityName } from '../ui';
+import { AvatarStack, Money, Problem, tone } from '../ui';
 import { Booked } from './Booked';
 
 export const startCounts = (stops: StopState[]) => Object.fromEntries(stops.map((s) => [s.city, s.startCount])) as Record<CityId, number>;
 
-const cityInAddress = (): CityId | undefined => STOPS.find((s) => s.city === location.hash.split('/')[1])?.city;
+const cityInAddress = (plan: TripPlan): CityId | undefined => plan.stops.find((s) => s.city === location.hash.split('/')[1])?.city;
 
 export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; refresh: () => Promise<void> }) {
-  const mine = new Set(planFor(me).nights.filter((n) => n.need !== 'out').map((n) => n.city));
+  const { plan } = trip;
+  const mine = new Set(planFor(plan, me).nights.filter((n) => n.need !== 'out').map((n) => n.city));
   const isBooked = (city: CityId) => trip.stops.some((s) => s.city === city && s.bookedCount !== null && s.chosenStayId !== null);
   // Start where there is still something to decide.
-  const [city, setCity] = useState<CityId>(() => cityInAddress() ?? openVotes(me, trip)[0]?.city ?? STOPS.find((s) => mine.has(s.city))?.city ?? 'bangkok');
+  const [city, setCity] = useState<CityId>(() => cityInAddress(plan) ?? openVotes(plan, me, trip)[0]?.city ?? plan.stops.find((s) => mine.has(s.city))?.city ?? plan.stops[0]!.city);
 
-  const stop = STOPS.find((s) => s.city === city)!;
+  const stop = stopFor(plan, city);
   const state = trip.stops.find((s) => s.city === city)!;
-  const beds = bedsFor(city, headcounts(trip.people, startCounts(trip.stops)));
-  const votes = countVotes(city, trip.stays, trip.votes, trip.people);
+  const beds = bedsFor(plan, city, headcounts(plan, trip.people, startCounts(trip.stops)));
+  const votes = countVotes(plan, city, trip.stays, trip.votes, trip.people);
   const booked = isBooked(city) ? trip.stays.find((s) => s.id === state.chosenStayId) : undefined;
 
   return (
     <div className="page">
       <h1>Where we stay</h1>
       <div className="switch" role="group" aria-label="Choose a city">
-        {STOPS.map((s) => (
-          <button key={s.city} type="button" data-city={s.city} aria-pressed={s.city === city} onClick={() => setCity(s.city)}>
+        {plan.stops.map((s) => (
+          <button key={s.city} type="button" data-place={tone(plan, s.city)} aria-pressed={s.city === city} onClick={() => setCity(s.city)}>
             {s.name}
             {isBooked(s.city) && (
               <>
@@ -93,9 +94,9 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
   const [pending, setPending] = useState<VoteValue | null | undefined>(undefined);
   const mine = pending === undefined ? saved : pending;
   const [open, setOpen] = useState(false);
-  const picture = stayPhoto(stay);
+  const picture = stayPhoto(trip.plan, stay);
   const cost = stayCost(stay, beds);
-  const warnings = stayWarnings(stay, beds);
+  const warnings = stayWarnings(trip.plan, stay, beds);
   const most = Math.max(0, ...beds);
   const plan = bedPlan(most, stay.doubleBeds, stay.singleBeds);
   const chosen = state.chosenStayId === stay.id;
@@ -112,7 +113,7 @@ function Card({ stay, beds, trip, state, tally, leading, canVote, refresh }: {
     <article className="stay" aria-labelledby={`stay-${stay.id}`}>
       <div className="stay-photo">
         <img src={picture.src} alt={picture.isStay ? `${stay.name}, from its listing` : ''} loading="lazy" />
-        {!picture.isStay && <span className="photo-note">Photo of {cityName(stay.city)}, not the {stay.city === 'bangkok' ? 'hotel' : 'villa'}</span>}
+        {!picture.isStay && <span className="photo-note">Photo of {stopFor(trip.plan, stay.city).name}, not the place itself</span>}
         {(chosen || leading) && <span className="stay-flag">{chosen ? (state.bookedCount === null ? 'Our pick' : 'Booked') : 'Leading'}</span>}
       </div>
       <div className="stay-body">

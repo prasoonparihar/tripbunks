@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { DEMO } from '../../shared/demo';
 import { isWebLink, type StopState } from '../../shared/api';
 import { parseAmount, toPaise, toSatang } from '../../shared/money';
-import { leavePatongBy, openVotes, sharePaid } from '../../shared/trip';
+import { leaveBy, openVotes, sharePaid } from '../../shared/trip';
 import type { Stay } from '../../shared/types';
 import { day, group } from './people';
 
@@ -9,7 +10,7 @@ const PAID = 10_543_210; // ₹1,05,432.10
 
 describe('sharing what was paid for Phuket', () => {
   it('splits each night between the people there, and adds up to the last paisa', () => {
-    const share = sharePaid(PAID, 'phuket', [8, 8, 5], group())!;
+    const share = sharePaid(DEMO, PAID, 'phuket', [8, 8, 5], group())!;
     const owed = share.owed!;
     // Three of the eight leave on the 18th, so they pay for two nights.
     expect([owed.get('aj'), owed.get('maya'), owed.get('rohan')].map((n) => Math.round(n! / 100))).toEqual([8786, 8786, 8786]);
@@ -20,14 +21,14 @@ describe('sharing what was paid for Phuket', () => {
 
   it('charges nobody who is not coming, and the rest cover it', () => {
     const people = group({ Rohan: { nights: true, answers: [16, 17, 18].map((d) => ({ night: day(d), answer: 'out' as const, by: 'self' as const })) } });
-    const { owed } = sharePaid(PAID, 'phuket', [7, 7, 5], people)!;
+    const { owed } = sharePaid(DEMO, PAID, 'phuket', [7, 7, 5], people)!;
     expect(owed!.has('rohan')).toBe(false);
     expect([...owed!.values()].reduce((a, b) => a + b, 0)).toBe(PAID);
   });
 
   it('has no answer when nobody is staying', () => {
-    expect(sharePaid(PAID, 'phuket', [0, 0, 0], group())).toBeNull();
-    expect(sharePaid(PAID, 'phuket', [8, 8, 5], [])!.owed).toBeNull();
+    expect(sharePaid(DEMO, PAID, 'phuket', [0, 0, 0], group())).toBeNull();
+    expect(sharePaid(DEMO, PAID, 'phuket', [8, 8, 5], [])!.owed).toBeNull();
   });
 });
 
@@ -42,9 +43,9 @@ describe('money paid in rupees', () => {
   });
 });
 
-describe('when to leave Patong', () => {
+describe('when to leave for a flight', () => {
   it.each([['17:30', '13:15'], ['12:40', '08:15'], ['04:15', '00:00'], ['04:00', null], ['02:00', null]])('for a flight at %s is %s', (flight, leave) => {
-    expect(leavePatongBy(flight)).toBe(leave);
+    expect(leaveBy(flight, 255)).toBe(leave);
   });
 });
 
@@ -62,7 +63,7 @@ describe('what is left to vote on', () => {
   it('leaves out booked cities, places already voted on, and cities they skip', () => {
     const trip = { stays, stops: [stop('bangkok', null), stop('pattaya', null), stop('phuket', 8)], votes: [{ personId: 'vikram', stayId: 'p1', value: 'love' as const }] };
     const [asha, vikram] = ['asha', 'vikram'].map((id) => group().find((p) => p.id === id)!);
-    expect(openVotes(asha!, trip).map((s) => s.id)).toEqual(['b1', 'p1', 'p2']);
-    expect(openVotes(vikram!, trip).map((s) => s.id)).toEqual(['p2']); // lands on the 14th, so not Bangkok
+    expect(openVotes(DEMO, asha!, trip).map((s) => s.id)).toEqual(['b1', 'p1', 'p2']);
+    expect(openVotes(DEMO, vikram!, trip).map((s) => s.id)).toEqual(['p2']); // lands on the 14th, so not Bangkok
   });
 });

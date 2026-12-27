@@ -2,8 +2,8 @@
 import { Check, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { isFinished, type Booking, type PersonView, type StopState, type TripState } from '../../shared/api';
-import { approvedOnly, bedsFor, currentFlight, headcounts, planFor, type Flag, type NightCount } from '../../shared/beds';
-import { STOPS, THAI_AIRPORTS, nightsOf, type Stop } from '../../shared/itinerary';
+import { approvedOnly, bedsFor, currentFlight, headcounts, landsIn, planFor, type Flag, type NightCount } from '../../shared/beds';
+import { firstDay, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
 import { inviteMessage, reminderMessage } from '../../shared/message';
 import { formatBaht, parseAmount, splitStay } from '../../shared/money';
 import { countVotes, nightlyCosts, sharePaid, stayWarnings } from '../../shared/trip';
@@ -12,7 +12,7 @@ import { count, listOf, longDay, overNights, shortDay } from '../../shared/words
 import { api, groupCode } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { photo } from '../lib/look';
-import { Avatar, CityChip, Field, Money, Problem, Rupees, Segments, Share } from '../ui';
+import { Avatar, CityChip, Field, Money, Problem, Rupees, Segments, Share, tone, usePlan } from '../ui';
 import { Admins, Changes } from './Admins';
 import { startCounts } from './Stays';
 
@@ -32,8 +32,9 @@ const missing = (p: PersonView) => (Object.keys(STEP_TEXT) as (keyof typeof STEP
 
 export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh: Refresh }) {
   const trip = { ...everyone, people: approvedOnly(everyone.people) };
+  const { plan } = trip;
   const newcomers = everyone.people.filter((p) => !p.approved);
-  const counts = headcounts(trip.people, startCounts(trip.stops));
+  const counts = headcounts(plan, trip.people, startCounts(trip.stops));
   const waiting = trip.people.filter((p) => !isFinished(p));
   return (
     <div className="page organise">
@@ -47,9 +48,9 @@ export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh
           </strong>
           <span>ready</span>
         </li>
-        {STOPS.map((s) => (
-          <li key={s.city} data-city={s.city}>
-            <strong>{overNights(bedsFor(s.city, counts)).replace(', then ', '→')}</strong>
+        {plan.stops.map((s) => (
+          <li key={s.city} data-place={tone(plan, s.city)}>
+            <strong>{overNights(bedsFor(plan, s.city, counts)).replace(', then ', '→')}</strong>
             <span>beds, {s.name}</span>
           </li>
         ))}
@@ -64,7 +65,7 @@ export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh
           <Changes />
         </div>
         <div>
-          {STOPS.map((stop) => (
+          {plan.stops.map((stop) => (
             <CityPanel key={stop.city} stop={stop} state={trip.stops.find((s) => s.city === stop.city)!} counts={counts} trip={trip} refresh={refresh} />
           ))}
         </div>
@@ -112,7 +113,7 @@ function Chase({ trip, waiting }: { trip: TripState; waiting: PersonView[] }) {
   const nobodyYet = trip.people.filter((p) => p.claimed && p.id !== trip.me).length === 0;
   const link = `${location.origin}/t/${groupCode()}`;
   const others = waiting.filter((p) => p.id !== trip.me);
-  const message = nobodyYet ? inviteMessage(link, trip.replyBy) : reminderMessage(link, trip.replyBy, others.map((p) => p.name));
+  const message = nobodyYet ? inviteMessage(trip.plan, link, trip.replyBy) : reminderMessage(trip.plan, link, trip.replyBy, others.map((p) => p.name));
   if (others.length === 0) return null;
   return (
     <section className="card" aria-labelledby="chase-title">
@@ -132,7 +133,7 @@ function warningsFor(state: StopState, trip: TripState, nights: NightCount[]): s
   if (state.bookedCount !== null && most > state.bookedCount) warnings.push(`You booked for ${state.bookedCount}, but ${most} need a bed on ${shortDay(busiest.night)}.`);
   if (state.bookedCount !== null && most < state.bookedCount) warnings.push(`You booked for ${state.bookedCount}, but at most ${most} need a bed now.`);
   const stay = trip.stays.find((s) => s.id === state.chosenStayId);
-  const found = stay ? stayWarnings(stay, beds) : [];
+  const found = stay ? stayWarnings(trip.plan, stay, beds) : [];
   if (stay && found.includes('too-small')) warnings.push(`${stay.name} sleeps ${stay.sleeps}, and you need ${most}.`);
   if (stay && found.includes('minimum-stay')) warnings.push(`${stay.name} wants at least ${stay.minNights} nights.`);
   return warnings;
@@ -145,19 +146,19 @@ function CityPanel({ stop, state, counts, trip, refresh }: { stop: Stop; state: 
   const away = inStop.filter((c) => c.city !== stop.city);
   const stays = trip.stays.filter((s) => s.city === stop.city);
   const chosen = stays.find((s) => s.id === state.chosenStayId);
-  const votes = countVotes(stop.city, trip.stays, trip.votes, trip.people);
+  const votes = countVotes(trip.plan, stop.city, trip.stays, trip.votes, trip.people);
   const leader = stays.find((s) => s.id === votes.leader);
   const set = (change: Parameters<typeof api.organise.stop>[1]) => void save(() => api.organise.stop(stop.city, change));
   const most = Math.max(...nights.map((n) => n.beds));
 
-  const plans = trip.people.map((person) => ({ person, plan: planFor(person) }));
+  const plans = trip.people.map((person) => ({ person, plan: planFor(trip.plan, person) }));
   const sleepers = plans.filter(({ plan }) => plan.nights.some((n) => n.need !== 'out' && n.city === stop.city));
-  const early = stop.city === 'bangkok' ? sleepers.filter(({ plan }) => plan.flags.includes('early-check-in')) : [];
+  const early = sleepers.filter(({ person, plan }) => plan.flags.includes('early-check-in') && landsIn(trip.plan, currentFlight(person, 'in')) === stop.city);
   const wishes = (Object.keys(SHARING_TEXT) as Sharing[]).map((s) => ({ s, names: sleepers.filter(({ person }) => person.private?.prefs?.sharing === s).map(({ person }) => person.name) })).filter((w) => w.names.length > 0);
 
   return (
     <section className="card city-panel" aria-labelledby={`organise-${stop.city}`}>
-      <header style={{ backgroundImage: `url(${photo(stop.city, 'card')})` }}>
+      <header style={{ backgroundImage: `url(${photo(stop.picture, 'card')})` }}>
         <h2 id={`organise-${stop.city}`}>{stop.name}</h2>
         <p>{shortDay(stop.checkIn)} to {shortDay(stop.checkOut)}</p>
       </header>
@@ -190,7 +191,7 @@ function CityPanel({ stop, state, counts, trip, refresh }: { stop: Stop; state: 
       </table>
       {away.map((a) => (
         <p key={a.night} className="note">
-          {count(a.beds, 'person', 'people')} also {a.beds === 1 ? 'needs' : 'need'} a bed in {STOPS.find((s) => s.city === a.city)!.name} on {shortDay(a.night)}.
+          {count(a.beds, 'person', 'people')} also {a.beds === 1 ? 'needs' : 'need'} a bed in {stopFor(trip.plan, a.city).name} on {shortDay(a.night)}.
         </p>
       ))}
 
@@ -333,7 +334,7 @@ function BookingForm({ stop, booking, refresh }: { stop: Stop; booking: Booking;
 }
 
 function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState['stays'][number]; state: StopState; beds: number[]; trip: TripState }) {
-  const paid = state.booking?.paidPaise ? sharePaid(state.booking.paidPaise, stop.city, beds, trip.people)?.owed : null;
+  const paid = state.booking?.paidPaise ? sharePaid(trip.plan, state.booking.paidPaise, stop.city, beds, trip.people)?.owed : null;
   if (paid) {
     return (
       <details>
@@ -353,7 +354,7 @@ function Shares({ stop, stay, state, beds, trip }: { stop: Stop; stay: TripState
     );
   }
   const nightly = nightlyCosts(stay);
-  const sleepers = nightsOf(stop).map((night) => trip.people.filter((p) => planFor(p).nights.some((n) => n.night === night && n.city === stop.city && n.need !== 'out')).map((p) => p.id));
+  const sleepers = nightsOf(stop).map((night) => trip.people.filter((p) => planFor(trip.plan, p).nights.some((n) => n.night === night && n.city === stop.city && n.need !== 'out')).map((p) => p.id));
   if (!nightly || sleepers.some((s) => s.length === 0)) return null;
   const owed = splitStay(nightly, sleepers);
   return (
@@ -416,11 +417,11 @@ function People({ trip, refresh }: { trip: TripState; refresh: Refresh }) {
   );
 }
 
-function flightLine(person: PersonView, leg: Leg): string {
+function flightLine(plan: TripPlan, person: PersonView, leg: Leg): string {
   const f = currentFlight(person, leg);
   if (!f) return 'Not added';
   const source = { sheet: 'from the sheet', typed: 'typed in', ticket: 'from a ticket' }[f.source];
-  return [longDay(f.date), f.time ?? 'time missing', f.flightNo, f.airport && THAI_AIRPORTS[f.airport]?.name].filter(Boolean).join(', ') + ` (${source})`;
+  return [longDay(f.date), f.time ?? 'time missing', f.flightNo, f.airport && plan.airports[f.airport]?.name].filter(Boolean).join(', ') + ` (${source})`;
 }
 
 function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
@@ -430,7 +431,8 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
   const [code, setCode] = useState<string | null>(null);
   /** Shows a switch where it was just put, until the save has gone through. */
   const [moved, setMoved] = useState<{ city: string; going: boolean } | null>(null);
-  const plan = planFor(person);
+  const trip = usePlan();
+  const plan = planFor(trip, person);
 
   const setGoing = async (city: Stop['city'], going: boolean) => {
     setMoved({ city, going });
@@ -445,12 +447,12 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
   const todo = [
     prefs && !prefs.passport && 'passport',
     prefs && !prefs.visa && 'visa',
-    prefs && !prefs.phuketFlight && 'flight to Phuket',
+    prefs && !prefs.phuketFlight && trip.together && `flight to ${stopFor(trip, trip.together.toCity).name}`,
     prefs && !prefs.arrivalCard && 'arrival card',
   ].filter((x): x is string => Boolean(x));
   const facts: [string, React.ReactNode][] = [
-    ['Lands', flightLine(person, 'in')],
-    ['Flies home', flightLine(person, 'out')],
+    ['Lands', flightLine(trip, person, 'in')],
+    ['Flies home', flightLine(trip, person, 'out')],
   ];
   if (lockouts > 0) facts.push(['Sign-in', `${locked ? 'Locked now. ' : ''}Wrong PINs have locked this name ${count(lockouts, 'time')} since they last signed in`]);
   if (person.resetting) facts.push(['PIN', 'Reset. Waiting for them to use their code']);
@@ -484,7 +486,7 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
         ))}
       </dl>
       <div className="going">
-        {STOPS.map((stop) => {
+        {trip.stops.map((stop) => {
           const there = plan.nights.filter((n) => nightsOf(stop).includes(n.night));
           const going = moved?.city === stop.city ? moved.going : there.some((n) => n.need !== 'out');
           const couldGo = there.some((n) => n.why !== 'before-landing' && n.why !== 'after-leaving' && n.why !== 'no-flights');
@@ -503,7 +505,7 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
                   onChange={(v) => void setGoing(stop.city, v === 'yes')}
                 />
               ) : (
-                <span className="hint">Not in Thailand then</span>
+                <span className="hint">Not there then</span>
               )}
             </div>
           );
@@ -568,10 +570,10 @@ function Dates({ trip, refresh }: { trip: TripState; refresh: Refresh }) {
       >
         <div className="two-fields">
           <Field label="Reply by">
-            <input type="date" required value={replyBy} max="2027-10-13" onChange={(e) => setReplyBy(e.target.value)} />
+            <input type="date" required value={replyBy} max={firstDay(trip.plan)} onChange={(e) => setReplyBy(e.target.value)} />
           </Field>
           <Field label="Book by" error={problem?.fields['bookBy']}>
-            <input type="date" required value={bookBy} max="2027-10-13" onChange={(e) => setBookBy(e.target.value)} />
+            <input type="date" required value={bookBy} max={firstDay(trip.plan)} onChange={(e) => setBookBy(e.target.value)} />
           </Field>
         </div>
         <Problem problem={problem} />

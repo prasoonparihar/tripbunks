@@ -2,6 +2,7 @@
  * Reads a ticket on the person's own device. Nothing is sent anywhere for
  * reading. The reading libraries are large, so they load only when needed.
  */
+import type { TripPlan } from '../../shared/itinerary';
 import { fullest, isComplete, readTicketText, type TicketReading } from '../../shared/ticket';
 
 const MAX_PAGES = 5;
@@ -9,15 +10,15 @@ const NOTHING: TicketReading = { in: null, out: null, within: null };
 
 export const isPdf = async (file: Blob): Promise<boolean> => (await file.slice(0, 5).text()) === '%PDF-';
 
-export async function readTicket(file: Blob): Promise<TicketReading> {
-  if (!(await isPdf(file))) return readPictures([await toCanvas(await createImageBitmap(file))]);
+export async function readTicket(plan: TripPlan, file: Blob): Promise<TicketReading> {
+  if (!(await isPdf(file))) return readPictures(plan, [await toCanvas(await createImageBitmap(file))]);
 
   const pdf = await openPdf(file);
   try {
     const texts = await pdfTexts(pdf);
     // A PDF with next to no text is a scan, so look at it instead.
-    if (texts.every((t) => t.replace(/\s/g, '').length < 40)) return await readPictures(await pdfPictures(pdf));
-    return fullest(texts.map(readTicketText));
+    if (texts.every((t) => t.replace(/\s/g, '').length < 40)) return await readPictures(plan, await pdfPictures(pdf));
+    return fullest(texts.map((t) => readTicketText(plan, t)));
   } finally {
     await pdf.loadingTask.destroy();
   }
@@ -121,7 +122,7 @@ async function toCanvas(picture: ImageBitmap): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
-async function readPictures(pictures: HTMLCanvasElement[]): Promise<TicketReading> {
+async function readPictures(plan: TripPlan, pictures: HTMLCanvasElement[]): Promise<TicketReading> {
   const [{ createWorker, PSM }, worker, core] = await Promise.all([
     import('tesseract.js'),
     import('tesseract.js/dist/worker.min.js?url'),
@@ -141,7 +142,7 @@ async function readPictures(pictures: HTMLCanvasElement[]): Promise<TicketReadin
       await reader.setParameters({ tessedit_pageseg_mode: layout });
       const texts: string[] = [];
       for (const picture of pictures) texts.push((await reader.recognize(picture)).data.text);
-      best = fullest([best, readTicketText(texts.join('\n'))]);
+      best = fullest([best, readTicketText(plan, texts.join('\n'))]);
       if (isComplete(best)) break;
     }
     return best;

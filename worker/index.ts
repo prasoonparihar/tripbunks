@@ -3,7 +3,8 @@
  * sign-in cookie alone. Changes also need a signed-in person, or an admin.
  */
 import { currentFlight, planFor } from '../shared/beds';
-import { NIGHTS, nightsOf, stopFor } from '../shared/itinerary';
+import { DEMO } from '../shared/demo';
+import { nightsOf, nightsOfTrip, stopFor, type TripPlan } from '../shared/itinerary';
 import { checkFlight, isDate, isTime, tidyFlightNo, tidyName } from '../shared/trip';
 import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
@@ -11,7 +12,7 @@ import type { ArrivalChoice, CityId, Flight, Leg, Need, Traveller, VoteValue } f
 import { acceptInvite, becomeAdmin, inviteAdmin, isListed, log, nameOf, recentActivity, removeAdmin } from './admins';
 import { clearPersonCookie, isAdmin, isOwner, isSetUp, newResetCode, ownerCookie, personCookie, pinMac, readPerson, resetMac, sameSecret } from './auth';
 import { CSP } from './csp';
-import { loadTraveller, loadTrip } from './db';
+import { choiceToStore, loadTraveller, loadTrip } from './db';
 import type { Env } from './env';
 import { Problem, readJson } from './problem';
 import { currentRate } from './rate';
@@ -27,9 +28,11 @@ const MAX_PEOPLE = 20;
 /** So made-up names can't fill the list. */
 const MAX_WAITING = 5;
 
-const CITIES: readonly CityId[] = ['bangkok', 'pattaya', 'phuket'];
+/** The only trip for now. It will come from the database. */
+const PLAN: TripPlan = DEMO;
+const CITIES: readonly CityId[] = PLAN.stops.map((s) => s.city);
 const NEEDS: readonly Need[] = ['in', 'maybe', 'out'];
-const CHOICES: readonly ArrivalChoice[] = ['straight', 'rest', 'bangkok', 'late-ride'];
+const CHOICES: readonly ArrivalChoice[] = ['straight', 'rest', 'near', 'late-ride'];
 const VOTES: readonly VoteValue[] = ['love', 'happy', 'no'];
 const SHARING: readonly Prefs['sharing'][] = ['double', 'own-bed', 'own-room'];
 
@@ -160,19 +163,19 @@ function readFlight(body: unknown): FlightBody {
 }
 
 /** The nights worked out from flights alone, to spot when new flights change them. */
-const worked = (person: Traveller) => JSON.stringify(planFor(person).nights.map((n) => [n.city, n.need]));
+const worked = (person: Traveller) => JSON.stringify(planFor(PLAN, person).nights.map((n) => [n.city, n.need]));
 
 async function saveFlights(request: Request, env: Env, me: string): Promise<Response> {
   const body = await readJson<Record<Leg, unknown>>(request);
   const legs = (['in', 'out'] as const).filter((leg) => body[leg] !== undefined);
   if (legs.length === 0) refuse();
-  const before = (await loadTraveller(env.DB, me))!;
+  const before = (await loadTraveller(env.DB, PLAN, me))!;
   const given: Partial<Record<Leg, FlightBody>> = Object.fromEntries(legs.map((leg) => [leg, readFlight(body[leg])]));
 
   // Each flight on its own first. Then whether they are in order, which only makes sense once both are valid.
   const fields: Record<string, string> = {};
   const check = (leg: Leg, other: Flight | FlightBody | null) => {
-    for (const [field, message] of Object.entries(checkFlight(leg, given[leg]!, other))) fields[`${leg}.${field}`] = message;
+    for (const [field, message] of Object.entries(checkFlight(PLAN, leg, given[leg]!, other))) fields[`${leg}.${field}`] = message;
   };
   for (const leg of legs) check(leg, null);
   if (Object.keys(fields).length === 0) {
@@ -197,7 +200,7 @@ async function saveFlights(request: Request, env: Env, me: string): Promise<Resp
     }),
     // New flights can change which nights they need, so ask them to look again.
     env.DB.prepare('UPDATE people SET arrival_choice = ?, nights_confirmed = CASE WHEN ? THEN nights_confirmed ELSE 0 END WHERE id = ?').bind(
-      arrivalChoice,
+      choiceToStore(arrivalChoice),
       stillRight ? 1 : 0,
       me,
     ),
@@ -209,10 +212,10 @@ async function saveNights(request: Request, env: Env, me: string): Promise<Respo
   const body = await readJson<NightsBody>(request);
   const given = Object.entries(body.answers ?? {});
   const choice = body.arrivalChoice ?? null;
-  if (given.some(([night, need]) => !NIGHTS.includes(night) || !oneOf(NEEDS, need))) refuse();
+  if (given.some(([night, need]) => !nightsOfTrip(PLAN).includes(night) || !oneOf(NEEDS, need))) refuse();
   if (choice !== null && !oneOf(CHOICES, choice)) refuse();
 
-  const before = (await loadTraveller(env.DB, me))!;
+  const before = (await loadTraveller(env.DB, PLAN, me))!;
   if (!currentFlight(before, 'in') || !currentFlight(before, 'out')) throw new Problem(400, 'Add your flights first.');
   const after: Traveller = {
     ...before,
@@ -223,8 +226,8 @@ async function saveNights(request: Request, env: Env, me: string): Promise<Respo
       ...given.map(([night, answer]) => ({ night, answer, by: 'self' as const })),
     ],
   };
-  const open = planFor(after).questions.map((q) => q.kind);
-  if (open.includes('late-arrival')) throw new Problem(400, 'Choose a Bangkok bed or a late ride for the night you land.');
+  const open = planFor(PLAN, after).questions.map((q) => q.kind);
+  if (open.includes('late-arrival')) throw new Problem(400, 'Choose a bed near where you land, or a late ride, for your first night.');
   if (open.includes('last-bed')) throw new Problem(400, 'Say whether you still want a bed the evening before your early flight.');
 
   await env.DB.batch([
@@ -232,7 +235,7 @@ async function saveNights(request: Request, env: Env, me: string): Promise<Respo
     ...given.map(([night, answer]) =>
       env.DB.prepare("INSERT OR REPLACE INTO nights (person_id, night, answer, set_by) VALUES (?, ?, ?, 'self')").bind(me, night, answer),
     ),
-    env.DB.prepare('UPDATE people SET arrival_choice = ?, nights_confirmed = 1 WHERE id = ?').bind(choice, me),
+    env.DB.prepare('UPDATE people SET arrival_choice = ?, nights_confirmed = 1 WHERE id = ?').bind(choiceToStore(choice), me),
   ]);
   return json({ ok: true });
 }
@@ -255,16 +258,16 @@ async function saveVote(request: Request, env: Env, me: string): Promise<Respons
   const stay = await env.DB.prepare('SELECT city FROM stays WHERE id = ?').bind(body.stayId!).first<{ city: CityId }>();
   if (!stay) throw new Problem(404, 'That stay is not on the list any more. Refresh the page.');
   const stop = await env.DB.prepare('SELECT booked_count FROM stops WHERE city = ?').bind(stay.city).first<{ booked_count: number | null }>();
-  if (stop?.booked_count != null) throw new Problem(409, `${stopFor(stay.city).name} is booked, so voting has closed.`);
+  if (stop?.booked_count != null) throw new Problem(409, `${stopFor(PLAN, stay.city).name} is booked, so voting has closed.`);
   if (value === null) {
     await env.DB.prepare('DELETE FROM votes WHERE person_id = ? AND stay_id = ?').bind(me, body.stayId!).run();
     return json({ ok: true });
   }
-  const nights = nightsOf(stopFor(stay.city));
-  const person = (await loadTraveller(env.DB, me))!;
+  const nights = nightsOf(stopFor(PLAN, stay.city));
+  const person = (await loadTraveller(env.DB, PLAN, me))!;
   if (!person.approved) throw new Problem(403, 'You can vote once an admin has approved you.');
-  if (!planFor(person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
-    throw new Problem(403, `You're not staying in ${stopFor(stay.city).name}, so this one is up to the others.`);
+  if (!planFor(PLAN, person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
+    throw new Problem(403, `You're not staying in ${stopFor(PLAN, stay.city).name}, so this one is up to the others.`);
   }
   await env.DB.prepare('INSERT OR REPLACE INTO votes (person_id, stay_id, value) VALUES (?, ?, ?)').bind(me, body.stayId!, value).run();
   return json({ ok: true });
@@ -278,7 +281,7 @@ async function saveStop(request: Request, env: Env, me: string, city: string): P
   const count = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_PEOPLE;
   const changes: D1PreparedStatement[] = [];
   const done: string[] = [];
-  const place = stopFor(city as CityId).name;
+  const place = stopFor(PLAN, city as CityId).name;
   const set = (column: 'start_count' | 'booked_by' | 'chosen_stay_id' | 'booked_count', value: string | number | null) =>
     changes.push(env.DB.prepare(`UPDATE stops SET ${column} = ? WHERE city = ?`).bind(value, city));
 
@@ -332,7 +335,7 @@ async function saveBooking(request: Request, env: Env, me: string, city: string)
   await env.DB.prepare('UPDATE stops SET paid_paise = ?, join_url = ?, address = ?, check_in = ?, check_out = ?, house_note = ? WHERE city = ?')
     .bind(booking.paidPaise, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, city)
     .run();
-  await log(env, me, `changed the booking details for ${stopFor(city as CityId).name}`);
+  await log(env, me, `changed the booking details for ${stopFor(PLAN, city as CityId).name}`);
   return json({ ok: true });
 }
 
@@ -340,26 +343,26 @@ async function saveBooking(request: Request, env: Env, me: string, city: string)
 async function saveGoing(request: Request, env: Env, me: string): Promise<Response> {
   const body = await readJson<{ personId: string; city: CityId; going: boolean }>(request);
   if (typeof body.personId !== 'string' || !oneOf(CITIES, body.city) || typeof body.going !== 'boolean') refuse();
-  const person = await loadTraveller(env.DB, body.personId!);
+  const person = await loadTraveller(env.DB, PLAN, body.personId!);
   if (!person) throw new Problem(404, 'That person is not on the list any more.');
-  const nights = nightsOf(stopFor(body.city!));
+  const nights = nightsOf(stopFor(PLAN, body.city!));
   const put = (night: string, answer: Need) =>
     env.DB.prepare("INSERT OR REPLACE INTO nights (person_id, night, answer, set_by) VALUES (?, ?, ?, 'organiser')").bind(person.id, night, answer);
 
   if (!body.going) {
     // Only the nights they would have been there: nights before landing or after leaving stay as they are.
-    const there = planFor(person).nights.filter((n) => nights.includes(n.night) && n.need !== 'out');
+    const there = planFor(PLAN, person).nights.filter((n) => nights.includes(n.night) && n.need !== 'out');
     if (there.length > 0) await env.DB.batch(there.map((n) => put(n.night, 'out')));
   } else {
     const without: Traveller = { ...person, answers: person.answers.filter((a) => !(a.by === 'organiser' && nights.includes(a.night))) };
-    const plan = planFor(without).nights.filter((n) => nights.includes(n.night));
+    const plan = planFor(PLAN, without).nights.filter((n) => nights.includes(n.night));
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM nights WHERE person_id = ? AND set_by = 'organiser' AND night IN (${nights.map(() => '?').join(', ')})`).bind(person.id, ...nights),
       // If they had said "out" themselves, the admin is overruling that.
       ...plan.filter((n) => n.need === 'out' && n.why === 'answer').map((n) => put(n.night, 'in')),
     ]);
   }
-  await log(env, me, `marked ${person.name} as ${body.going ? 'coming' : 'not coming'} to ${stopFor(body.city!).name}`);
+  await log(env, me, `marked ${person.name} as ${body.going ? 'coming' : 'not coming'} to ${stopFor(PLAN, body.city!).name}`);
   return json({ ok: true });
 }
 
@@ -425,12 +428,13 @@ async function saveDates(request: Request, env: Env, me: string): Promise<Respon
 // ---------- Routing ----------
 
 async function readTrip(env: Env, ctx: ExecutionContext, me: string | null, admin: boolean, owner: boolean): Promise<Response> {
-  const { settings, ...trip } = await loadTrip(env.DB, me, admin);
+  const { settings, ...trip } = await loadTrip(env.DB, PLAN, me, admin);
   const [replyBy, bookBy] = [settings.get('reply_by'), settings.get('book_by')];
   // A new live database starts empty, so nobody's real site opens with the made-up demo.
   if (!replyBy || !bookBy) throw new Problem(503, 'This site is running, but it has no trip in it yet. The setup guide says how to add one.');
   const state: TripState = {
     ...trip,
+    plan: PLAN,
     replyBy,
     bookBy,
     rate: currentRate(env, ctx, settings),
@@ -495,7 +499,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
       if (id === 'prefs') return savePrefs(request, env, me);
       if (id === 'vote') return saveVote(request, env, me);
     }
-    if (route === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, me), 201);
+    if (route === 'tickets' && method === 'POST' && !id) return json(await addTicket(request, env, PLAN, me), 201);
     if (route === 'tickets' && method === 'DELETE' && id) {
       await removeTicket(env, id, me);
       return json({ ok: true });

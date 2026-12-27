@@ -83,12 +83,11 @@ In `wrangler.jsonc`, replace the two ids made of zeros:
 
 If you gave the database another name, change `database_name` too. Change `name` if you want a different address. It becomes `https://NAME.YOUR-ACCOUNT.workers.dev`.
 
-## 4. Set the dates that end access
+## 4. Set the date that ends access
 
-Check these two values, even if you keep the sample cities:
+Check `SESSION_ENDS` in `worker/auth.ts`, even if you keep the sample cities. After this date, nobody can stay signed in.
 
-- `SESSION_ENDS` in `worker/auth.ts`: when sign-ins end. After this date, nobody can stay signed in.
-- `TICKETS_EXPIRE` in `worker/tickets.ts`: when stored tickets are deleted. The footer in `src/screens/Trip.tsx` repeats this date as text.
+Stored tickets are deleted a week after the last day of the trip in `shared/demo.ts`.
 
 ## 5. Add your own people and stays
 

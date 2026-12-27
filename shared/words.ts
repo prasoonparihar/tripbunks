@@ -23,6 +23,23 @@ export function shortDay(date: string): string {
 export const weekday = (date: string): string => parts(date).weekday;
 export const dayNumber = (date: string): number => parts(date).day;
 
+const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "13 to 19 October 2027", "30 October to 2 November 2027" or "30 December 2027 to 3 January 2028" */
+export function dateRange(first: string, last: string): string {
+  const [[y1, m1, d1], [y2, m2, d2]] = [first, last].map((d) => d.split('-').map(Number)) as [[number, number, number], [number, number, number]];
+  const month = (m: number) => LONG_MONTHS[m - 1]!;
+  const end = `${d2} ${month(m2)} ${y2}`;
+  if (y1 !== y2) return `${d1} ${month(m1)} ${y1} to ${end}`;
+  return m1 === m2 ? `${d1} to ${end}` : `${d1} ${month(m1)} to ${end}`;
+}
+
+/** "October 2027" */
+export function monthOf(date: string): string {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  return `${LONG_MONTHS[m - 1]} ${y}`;
+}
+
 /** "Asha, Priya and Rohan" */
 export function listOf(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? '';

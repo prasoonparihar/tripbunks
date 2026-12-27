@@ -3,14 +3,14 @@ import { ArrowRight, Check, Heart, Pencil, Plane, PlaneLanding, PlaneTakeoff, Sl
 import { useState, type ReactNode } from 'react';
 import { isFinished, type PersonView, type Prefs, type TripState } from '../../shared/api';
 import { approvedOnly, currentFlight, planFor } from '../../shared/beds';
-import { DAYS, GROUP_FLIGHT, STOPS, THAI_AIRPORTS, addDays } from '../../shared/itinerary';
+import { addDays, firstDay, lastDay, stopFor, ticketsDeletedOn, type TripPlan } from '../../shared/itinerary';
 import { openVotes } from '../../shared/trip';
 import type { CityId, Flight } from '../../shared/types';
-import { count, countdown, listOf, longDay, shortDay } from '../../shared/words';
+import { count, countdown, dateRange, listOf, longDay, shortDay } from '../../shared/words';
 import { api } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { photo, stayPhoto } from '../lib/look';
-import { Avatar, AvatarStack, CityPhoto, Problem, cityName } from '../ui';
+import { Avatar, AvatarStack, CityPhoto, Problem, tone } from '../ui';
 import { STEPS, STEP_NAMES, type Step } from './Flow';
 
 const today = () => {
@@ -19,18 +19,19 @@ const today = () => {
 };
 
 export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: PersonView; refresh: () => Promise<void>; onEdit: (step: Step) => void }) {
+  const { plan } = trip;
   const group = approvedOnly(trip.people);
   const ready = group.filter(isFinished);
   const { save, problem } = useSave(refresh);
   return (
     <>
       <header className="hero">
-        <CityPhoto city="phuket" eager />
+        <CityPhoto picture={plan.stops[plan.stops.length - 1]!.picture} eager />
         <div className="hero-shade" />
         <div className="hero-text">
-          <p className="hero-count">{countdown(today(), DAYS[0]!, DAYS[DAYS.length - 1]!)}</p>
-          <h1>Thailand</h1>
-          <p>13 to 19 October 2027</p>
+          <p className="hero-count">{countdown(today(), firstDay(plan), lastDay(plan))}</p>
+          <h1>{plan.name}</h1>
+          <p>{dateRange(firstDay(plan), lastDay(plan))}</p>
           <p className="hero-people">
             <AvatarStack ids={group.map((p) => p.id)} size={30} max={6} />
             <span>
@@ -67,7 +68,7 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
             </ul>
           </section>
           <div>
-            {me.private?.prefs && <Checklist me={me} prefs={me.private.prefs} refresh={refresh} />}
+            {me.private?.prefs && <Checklist plan={plan} me={me} prefs={me.private.prefs} refresh={refresh} />}
             <section aria-labelledby="group-title">
               <h2 id="group-title">Who's ready</h2>
               <ul className="group">
@@ -96,7 +97,7 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
               Not {me.name}?
             </button>
           </p>
-          <p>Only people with the group's link can open this page. Tickets are deleted on 26 October.</p>
+          <p>Only people with the group's link can open this page. Tickets are deleted on {longDay(ticketsDeletedOn(plan))}.</p>
           <p>
             Photos: Bangkok and Phi Phi from <a href="https://www.pexels.com/license/">Pexels</a>. Pattaya by{' '}
             <a href="https://commons.wikimedia.org/wiki/File:DFC_5135_Golden-hour_silhouettes_palm_trees_framing_a_tranquil_Pattaya_sunset_over_the_Gulf_of_Thailand.jpg">PattayaPatrol</a>, cropped,{' '}
@@ -111,7 +112,7 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
 /** The one thing worth doing now. */
 function Next({ trip, me, onEdit }: { trip: TripState; me: PersonView; onEdit: (step: Step) => void }) {
   const left = STEPS.filter((s) => !me.steps[s]);
-  const unvoted = openVotes(me, trip);
+  const unvoted = openVotes(trip.plan, me, trip);
   const waiting = approvedOnly(trip.people).filter((p) => !isFinished(p));
 
   const card = (icon: ReactNode, title: string, text: string, action: ReactNode) => (
@@ -139,7 +140,7 @@ function Next({ trip, me, onEdit }: { trip: TripState; me: PersonView; onEdit: (
     return card(
       <Heart size={22} />,
       'Vote on where we stay',
-      `${count(unvoted.length, 'place')} to look at in ${listOf(STOPS.filter((s) => unvoted.some((v) => v.city === s.city)).map((s) => s.name))}.`,
+      `${count(unvoted.length, 'place')} to look at in ${listOf(trip.plan.stops.filter((s) => unvoted.some((v) => v.city === s.city)).map((s) => s.name))}.`,
       <a className="button" href="#stays">
         See stays <ArrowRight size={18} />
       </a>,
@@ -160,8 +161,10 @@ function Next({ trip, me, onEdit }: { trip: TripState; me: PersonView; onEdit: (
 
 function Itinerary({ trip, me }: { trip: TripState; me: PersonView }) {
   const [landing, leaving] = [currentFlight(me, 'in'), currentFlight(me, 'out')];
-  const nights = planFor(me).nights;
-  const facts = (f: Flight) => [f.time ?? 'Time to add', f.airport && THAI_AIRPORTS[f.airport]?.name, f.flightNo].filter(Boolean).join(' · ');
+  const { plan } = trip;
+  const { together } = plan;
+  const nights = planFor(plan, me).nights;
+  const facts = (f: Flight) => [f.time ?? 'Time to add', f.airport && plan.airports[f.airport]?.name, f.flightNo].filter(Boolean).join(' · ');
 
   const stayIn = (city: CityId) => {
     const stop = trip.stops.find((s) => s.city === city);
@@ -177,7 +180,7 @@ function Itinerary({ trip, me }: { trip: TripState; me: PersonView }) {
     if (last?.city === n.city && addDays(last.from, last.nights) === n.night) Object.assign(last, { nights: last.nights + 1, unsure: last.unsure || n.need === 'maybe' });
     else runs.push({ city: n.city, from: n.night, nights: 1, unsure: n.need === 'maybe' });
   }
-  const withGroup = landing !== null && landing.date < GROUP_FLIGHT.date && runs.some((r) => r.city === 'phuket' && r.from === GROUP_FLIGHT.date);
+  const withGroup = together !== null && landing !== null && landing.date < together.date && runs.some((r) => r.city === together.toCity && r.from === together.date);
 
   return (
     <ol className="itinerary">
@@ -191,16 +194,16 @@ function Itinerary({ trip, me }: { trip: TripState; me: PersonView }) {
         const chosen = stayIn(r.city);
         return (
         <li key={r.city + r.from} className="stop-group">
-          {withGroup && r.city === 'phuket' && (
+          {withGroup && r.city === together.toCity && (
             <div className="hop">
               <span className="hop-icon"><Plane size={18} /></span>
-              <p><strong>Fly to Phuket {shortDay(GROUP_FLIGHT.date)}</strong><span>{GROUP_FLIGHT.leaves} · Don Mueang · {GROUP_FLIGHT.flightNo}</span></p>
+              <p><strong>Fly to {stopFor(plan, together.toCity).name} {shortDay(together.date)}</strong><span>{together.leaves} · {plan.airports[together.from]?.name ?? together.from} · {together.flightNo}</span></p>
             </div>
           )}
-          <a href={`#stays/${r.city}`} className="stop-card" data-city={r.city}>
-            <img src={chosen?.booked ? stayPhoto(chosen.stay).src : photo(r.city, 'card')} alt="" loading="lazy" />
+          <a href={`#stays/${r.city}`} className="stop-card" data-place={tone(plan, r.city)}>
+            <img src={chosen?.booked ? stayPhoto(plan, chosen.stay).src : photo(stopFor(plan, r.city).picture, 'card')} alt="" loading="lazy" />
             <span>
-              <strong>{cityName(r.city)}</strong>
+              <strong>{stopFor(plan, r.city).name}</strong>
               <span>{shortDay(r.from)} · {count(r.nights, 'night')}{r.unsure ? ' · not sure yet' : ''}</span>
               {chosen?.booked ? (
                 <span className="stop-booked">
@@ -226,14 +229,15 @@ function Itinerary({ trip, me }: { trip: TripState; me: PersonView }) {
 
 type Tick = 'passport' | 'visa' | 'phuketFlight' | 'arrivalCard';
 
-function Checklist({ me, prefs, refresh }: { me: PersonView; prefs: Prefs; refresh: () => Promise<void> }) {
+function Checklist({ plan, me, prefs, refresh }: { plan: TripPlan; me: PersonView; prefs: Prefs; refresh: () => Promise<void> }) {
+  const { together } = plan;
   const { save, problem } = useSave(refresh);
   const [pending, setPending] = useState<Partial<Record<Tick, boolean>>>({});
   const landing = currentFlight(me, 'in');
   const items: { key: Tick; label: string; hint: ReactNode }[] = [
     { key: 'passport', label: 'Passport valid until mid-April 2028', hint: 'Thailand wants 6 months from the day you land' },
     { key: 'visa', label: 'Visa checked', hint: "Indian passports don't need one for up to 30 days" },
-    { key: 'phuketFlight', label: 'Flight to Phuket booked', hint: `${GROUP_FLIGHT.flightNo}, ${shortDay(GROUP_FLIGHT.date)} at ${GROUP_FLIGHT.leaves}` },
+    ...(together ? [{ key: 'phuketFlight' as const, label: `Flight to ${stopFor(plan, together.toCity).name} booked`, hint: `${together.flightNo}, ${shortDay(together.date)} at ${together.leaves}` }] : []),
     {
       key: 'arrivalCard',
       label: 'Thai arrival card',

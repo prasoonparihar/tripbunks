@@ -12,10 +12,10 @@ import { Avatar, CityPhoto } from '../ui';
 export function Done({ me, trip, onClose }: { me: PersonView; trip: TripState; onClose: (tab: 'stays' | 'trip') => void }) {
   const group = approvedOnly(trip.people);
   const ready = group.filter(isFinished).length;
-  const canVote = openVotes(me, trip).length > 0;
+  const canVote = openVotes(trip.plan, me, trip).length > 0;
   return (
     <main className="done">
-      <CityPhoto city="phuket" className="cover-photo is-on" eager />
+      <CityPhoto picture={trip.plan.stops[trip.plan.stops.length - 1]!.picture} className="cover-photo is-on" eager />
       <div className="cover-shade" />
       <Confetti />
       <div className="done-text">
