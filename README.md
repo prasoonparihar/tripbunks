@@ -69,12 +69,11 @@ flowchart LR
 
 ## Quick start
 
-You need Node 22.19 or later in the 22 line, or Node 24, and npm 11 or later. You do not need a Cloudflare account to run it locally.
+You need Node 22.19 or later in the 22 line, or Node 24. You do not need a Cloudflare account to run it locally.
 
 ```sh
 git clone https://github.com/prasoonparihar/group-trip-planner.git
 cd group-trip-planner
-npm install -g npm@11   # only if `npm -v` shows 10 or lower, as with Node 22
 npm ci
 npm start
 ```

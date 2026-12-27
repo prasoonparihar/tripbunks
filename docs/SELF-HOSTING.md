@@ -92,7 +92,7 @@ Check these two values, even if you keep the sample cities:
 
 ## 5. Add your own people and stays
 
-Edit `seed/trip.json` **before** you load the live database. Otherwise the demo people will be in it.
+Edit `seed/trip.json` first. It holds the demo trip until you do. Deploying never loads it by itself.
 
 | Field | What to put there |
 | --- | --- |
@@ -115,7 +115,7 @@ npm run db:local
 npm run dev
 ```
 
-The seed only fills an empty database. Once there are people in it, running the seed again changes nothing, so later edits to `seed/trip.json` do not reach the site. Get the file right before your first deploy.
+The seed only fills an empty database. Once there are people in it, running the seed again changes nothing, so later edits to `seed/trip.json` do not reach the site. Get the file right before you load it.
 
 ## 6. Deploy (not tested)
 
@@ -123,7 +123,10 @@ The seed only fills an empty database. Once there are people in it, running the 
 npm run check
 npm test
 npm run deploy
+npm run seed:live
 ```
+
+`npm run deploy` makes the tables and puts the site online with an empty database. `npm run seed:live` then loads the people and stays from `seed/trip.json`. Run it once. If there are already people in the database, it changes nothing.
 
 The last command builds the site, sets up the live database, loads `seed/trip.json` if the database is empty, and publishes the Worker. The site stays closed until you set the secrets in the next step.
 

@@ -426,10 +426,13 @@ async function saveDates(request: Request, env: Env, me: string): Promise<Respon
 
 async function readTrip(env: Env, ctx: ExecutionContext, me: string | null, admin: boolean, owner: boolean): Promise<Response> {
   const { settings, ...trip } = await loadTrip(env.DB, me, admin);
+  const [replyBy, bookBy] = [settings.get('reply_by'), settings.get('book_by')];
+  // A new live database starts empty, so nobody's real site opens with the made-up demo.
+  if (!replyBy || !bookBy) throw new Problem(503, 'This site is running, but it has no trip in it yet. The setup guide says how to add one.');
   const state: TripState = {
     ...trip,
-    replyBy: settings.get('reply_by')!,
-    bookBy: settings.get('book_by')!,
+    replyBy,
+    bookBy,
     rate: currentRate(env, ctx, settings),
     me,
     admin,

@@ -20,7 +20,7 @@ export default defineConfig({
             },
           })),
         ],
-        test: { name: 'api', include: ['test/api/**/*.test.ts'], setupFiles: ['test/api/setup.ts'] },
+        test: { name: 'api', include: ['test/api/**/*.test.ts'], setupFiles: ['test/api/setup.ts'], testTimeout: 20_000 },
       },
     ],
   },

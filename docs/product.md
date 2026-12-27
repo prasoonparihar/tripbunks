@@ -57,7 +57,7 @@ These are plans, not promises. There are no dates. Only the steps marked done ar
 
 ### First: use it for your own trip
 
-1. **Safer setup (partly done).** Start with an empty site. Loading the demo again never touches real data.
+1. **Safer setup (done).** A new live site starts empty. The demo trip is only for trying it on your computer.
 2. **Admins (done).** Whoever sets up the trip becomes the first admin. Any admin can add or remove others.
 3. **Edit the trip on the site.** Name, places, dates and currencies, with no code.
 4. **Add places to stay.** Anyone in the group can paste a link and fill in the details. Prices are what someone saw, not live prices.

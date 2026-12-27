@@ -5,7 +5,7 @@
   "type": "module",
   "engines": {
     "node": "^22.19.0 || ^24.0.0 || >=26.0.0",
-    "npm": ">=11"
+    "npm": ">=10"
   },
   "scripts": {
     "start": "node scripts/start.mjs",
@@ -19,7 +19,8 @@
     "e2e": "vite build && playwright test",
     "e2e:pages": "npm run build:pages && E2E_TARGET=pages playwright test",
     "db:local": "wrangler d1 migrations apply DB --local && node scripts/seed.mjs --local",
-    "db:live": "wrangler d1 migrations apply DB --remote && node scripts/seed.mjs --remote",
+    "db:live": "wrangler d1 migrations apply DB --remote",
+    "seed:live": "node scripts/seed.mjs --remote",
     "deploy": "npm run build && npm run db:live && wrangler deploy",
     "build:pages": "node scripts/pages.mjs",
     "deploy:pages": "npm run check && npm test && node scripts/pages.mjs && wrangler pages deploy --cwd pages --branch main --commit-dirty=true",
@@ -59,7 +60,7 @@
         "description": "Signs sign-in cookies and protects PINs. At least 24 characters. Make one with `openssl rand -hex 16`. The site stays closed while any of these three is still 'changeme'."
       },
       "DB": {
-        "description": "Everyone's answers. It starts with a made-up demo trip."
+        "description": "Everyone's answers. It starts empty."
       },
       "TICKETS": {
         "description": "Ticket files, which delete themselves after the trip."

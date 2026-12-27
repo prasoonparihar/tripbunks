@@ -1,4 +1,4 @@
-// Loads the demo trip into an empty database: node scripts/seed.mjs --local | --remote [wrangler options]
+// Loads seed/trip.json into an empty database: node scripts/seed.mjs --local | --remote [wrangler options]
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { COUNT_PEOPLE, seedStatements } from '../seed/sql.ts';
