@@ -18,8 +18,8 @@ const run = (command, args) => {
 run('npm', ['run', 'db:local']);
 run('npm', ['run', 'build']);
 console.log(`
-Organiser's link: http://localhost:5199/o/${code('ORGANISER_CODE')}
-Group's link:     http://localhost:5199/t/${code('GROUP_CODE')}
+Owner's link, open it first: http://localhost:5199/o/${code('ORGANISER_CODE')}
+Group's link: http://localhost:5199/t/${code('GROUP_CODE')}
 Open them once it says Ready. Press Ctrl+C to stop.
 `);
 run('wrangler', ['dev', '--port', '5199', '--show-interactive-dev-session=false']);

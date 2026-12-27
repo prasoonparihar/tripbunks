@@ -8,7 +8,7 @@ const everything = async () => Object.fromEntries(await Promise.all(TABLES.map(a
 
 it('approves everyone already there, and keeps every answer', async () => {
   // Back to the tables as they were before the third migration, with answers in them.
-  await env.DB.batch([...TABLES].reverse().concat('d1_migrations').map((t) => env.DB.prepare(`DROP TABLE ${t}`)));
+  await env.DB.batch(['activity', 'admin_invites', 'admins', ...[...TABLES].reverse(), 'd1_migrations'].map((t) => env.DB.prepare(`DROP TABLE ${t}`)));
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 2));
   await seed();
   await env.DB.batch(
@@ -34,4 +34,5 @@ it('approves everyone already there, and keeps every answer', async () => {
   const { people } = await new Phone().trip();
   expect(people).toHaveLength(9);
   expect(people.every((p) => p.approved)).toBe(true);
+  expect(people.some((p) => p.admin)).toBe(false);
 });

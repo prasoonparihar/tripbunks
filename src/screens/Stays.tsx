@@ -53,7 +53,7 @@ export function Stays({ trip, me, refresh }: { trip: TripState; me: PersonView; 
         {shortDay(stop.checkIn)} to {shortDay(stop.checkOut)} · {count(nightsOf(stop).length, 'night')} · beds for {overNights(beds)}
         {state.chosenStayId === null && votes.votersLeft > 0 && <span className="to-vote">{count(votes.votersLeft, 'person', 'people')} still to vote</span>}
       </p>
-      {!me.approved && <p className="note">You can vote once the organiser has approved you.</p>}
+      {!me.approved && <p className="note">You can vote once an admin has approved you.</p>}
       {me.approved && !mine.has(city) && <p className="note">You're not sleeping in {stop.name}, so the others will choose this one.</p>}
       <ul className="stays" key={city}>
         {trip.stays

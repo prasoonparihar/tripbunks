@@ -125,6 +125,7 @@ h2 small, h3 small { font-size: .9375rem; font-weight: 450; color: var(--ink-2);
 .story-bars .is-now span { transform: none; }
 .cover-brand { margin-top: 2px; font-weight: 600; font-size: .9375rem; letter-spacing: -.01em; }
 .cover-body { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.cover > .cover-body { margin-top: auto; }
 .cover-title { padding: 0 6px 20px; }
 .cover-title h1 { font-size: clamp(3.75rem, 21vw, 5.5rem); letter-spacing: -.055em; line-height: .95; }
 .cover-title p { margin-top: 10px; font-size: 1.0625rem; font-weight: 500; }
@@ -135,6 +136,7 @@ h2 small, h3 small { font-size: .9375rem; font-weight: 450; color: var(--ink-2);
 .glass .round-button { background: rgb(255 255 255 / .16); }
 .glass-text { margin-top: 10px; color: rgb(255 255 255 / .84); font-size: .9375rem; }
 .glass .button { width: 100%; margin-top: 18px; }
+.glass .text-button { margin-right: 18px; color: #fff; }
 .glass .problem { background: rgb(255 255 255 / .94); color: #b01f27; }
 .glass-field { display: block; margin-top: 16px; font-size: .9375rem; font-weight: 500; }
 .glass-field input { width: 100%; min-height: 52px; margin-top: 6px; padding: 0 16px; border: 0; border-radius: var(--r); background: rgb(255 255 255 / .94); color: #0d1117; font-size: 1.0625rem; }
@@ -145,13 +147,13 @@ h2 small, h3 small { font-size: .9375rem; font-weight: 450; color: var(--ink-2);
 .pin input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 .pin-box { display: grid; place-items: center; height: 64px; border-radius: var(--r); background: rgb(255 255 255 / .14); font-size: 1.75rem; font-weight: 600; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
 .pin input:focus ~ .is-next { box-shadow: inset 0 0 0 2.5px #fff; }
-.organiser-link { position: fixed; z-index: 5; top: calc(44px + env(safe-area-inset-top)); right: 16px; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgb(22 24 34 / .55); backdrop-filter: blur(16px); color: #fff; font-size: .875rem; font-weight: 550; text-decoration: none; }
 
 @media (min-width: 900px) {
   .cover-shade { background: linear-gradient(rgb(6 8 14 / .35), transparent 30%, rgb(6 8 14 / .2) 60%, rgb(6 8 14 / .7)); }
   .cover-top, .cover-body { width: 100%; max-width: 1240px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
   .cover-top { padding-top: 24px; }
   .cover-body { display: grid; grid-template-columns: 1fr 420px; align-items: end; gap: 48px; padding-bottom: 56px; }
+  .cover-body > .glass:only-child { grid-column: 2; }
   .cover-title { padding: 0; }
   .cover-title h1 { font-size: clamp(7rem, 13vw, 11rem); margin-left: -.05em; }
   .cover-title p { font-size: 1.375rem; }
@@ -320,6 +322,13 @@ h2 small, h3 small { font-size: .9375rem; font-weight: 450; color: var(--ink-2);
 .group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 6px; margin: 16px 0 14px; }
 .group li { display: flex; flex-direction: column; align-items: center; gap: 9px; font-size: .875rem; font-weight: 500; }
 .sheet .avatar.is-ready { --card: var(--bg); }
+.group small { display: block; color: var(--ink-2); font-size: .75rem; text-align: center; }
+.admins { margin-top: 8px; }
+.admins li, .changes li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.admins + .field { margin-top: 16px; }
+.admin-row { display: flex; align-items: center; gap: 10px; }
+.admin-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.changes small { display: block; color: var(--ink-2); }
 .group + .hint { padding: 0 4px; }
 .foot { margin-top: 44px; padding: 0 4px; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; display: grid; gap: 6px; }
 .foot .text-button { font-size: .8125rem; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; }

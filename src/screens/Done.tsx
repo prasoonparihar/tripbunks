@@ -22,7 +22,7 @@ export function Done({ me, trip, onClose }: { me: PersonView; trip: TripState; o
         <Avatar id={me.id} size={88} ready />
         <h1>You're in, {me.name}</h1>
         <p>
-          {me.approved ? `${ready} of ${group.length} ready.` : 'The organiser still has to approve you.'}{canVote && ' Last thing: help choose where we stay.'}
+          {me.approved ? `${ready} of ${group.length} ready.` : 'An admin still has to approve you.'}{canVote && ' Last thing: help choose where we stay.'}
         </p>
         <button type="button" className="button button-light" onClick={() => onClose('stays')}>
           {canVote ? 'Vote on stays' : "See where we're staying"} <ArrowRight size={20} />

@@ -182,7 +182,7 @@ function describe(reading: TicketReading): string | null {
   if (reading.within) {
     const { flightNo, date, to } = reading.within;
     if (flightNo === GROUP_FLIGHT.flightNo && date === GROUP_FLIGHT.date) parts.push(`you're on the group flight to Phuket`);
-    else if (to === GROUP_FLIGHT.to) parts.push(`you fly to Phuket ${when(reading.within)}. The group is on ${GROUP_FLIGHT.flightNo} at ${GROUP_FLIGHT.leaves}, so tell the organiser`);
+    else if (to === GROUP_FLIGHT.to) parts.push(`you fly to Phuket ${when(reading.within)}. The group is on ${GROUP_FLIGHT.flightNo} at ${GROUP_FLIGHT.leaves}, so tell an admin`);
     else parts.push(`you have a flight inside Thailand ${when(reading.within)}`);
   }
   if (parts.length === 0) return null;
@@ -266,7 +266,7 @@ function Tickets({ me, refresh, onRead }: { me: PersonView; refresh: () => Promi
           <Upload size={24} />
         </span>
         <strong>{full ? `${MAX_TICKETS_EACH} tickets added` : 'Add tickets'}</strong>
-        <span>{full ? 'Remove one to add another' : 'Only you and the organiser can open them'}</span>
+        <span>{full ? 'Remove one to add another' : 'Only you and the admins can open them'}</span>
       </label>
 
       <ul className="files" aria-live="polite">

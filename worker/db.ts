@@ -17,6 +17,7 @@ interface PersonRow {
   approved: number;
   lock_level: number;
   resetting: number;
+  admin: number;
 }
 interface FlightRow {
   person_id: string;
@@ -86,7 +87,7 @@ const bookingFrom = (s: StopRow): Booking => ({
 });
 
 const PERSON_COLUMNS =
-  'id, name, sheet_land_date, sheet_land_time, sheet_leave_date, sheet_leave_time, pin_mac, locked_until, arrival_choice, nights_confirmed, approved, lock_level, reset_mac IS NOT NULL AS resetting';
+  'id, name, sheet_land_date, sheet_land_time, sheet_leave_date, sheet_leave_time, pin_mac, locked_until, arrival_choice, nights_confirmed, approved, lock_level, reset_mac IS NOT NULL AS resetting, EXISTS (SELECT 1 FROM admins WHERE person_id = people.id) AS admin';
 
 const sheetFlight = (date: string, time: string | null): Flight => ({ date, time, flightNo: null, airport: null, source: 'sheet' });
 
@@ -131,8 +132,8 @@ export interface TripRows {
   settings: Map<string, string>;
 }
 
-/** Everything the site needs in one round trip. Private details only reach their owner and the organiser. */
-export async function loadTrip(db: D1Database, me: string | null, organiser: boolean): Promise<TripRows> {
+/** Everything the site needs in one round trip. Private details only reach their owner and to admins. */
+export async function loadTrip(db: D1Database, me: string | null, admin: boolean): Promise<TripRows> {
   const results = await db.batch<never>([
     db.prepare(`SELECT ${PERSON_COLUMNS} FROM people ORDER BY position, name`),
     db.prepare('SELECT * FROM flights'),
@@ -155,7 +156,7 @@ export async function loadTrip(db: D1Database, me: string | null, organiser: boo
   const people = rows<PersonRow>(0).map((row): PersonView => {
     const person = toTraveller(row, flights, nights);
     const p = prefs.find((x) => x.person_id === row.id);
-    const mine = row.id === me || organiser;
+    const mine = row.id === me || admin;
     const steps = { flights: person.confirmed.in !== null && person.confirmed.out !== null, nights: person.nightsConfirmed, prefs: p !== undefined };
     if (!mine) {
       // Friends see when someone lands and leaves, not which flight they are on.
@@ -167,6 +168,7 @@ export async function loadTrip(db: D1Database, me: string | null, organiser: boo
       : null;
     return {
       ...person,
+      admin: row.admin === 1,
       claimed: row.pin_mac !== null || row.resetting === 1,
       resetting: row.resetting === 1,
       steps,
@@ -201,8 +203,8 @@ export async function loadTrip(db: D1Database, me: string | null, organiser: boo
     }),
   );
 
-  // Anyone with the link can add a name, so booking details wait until the organiser has approved it.
-  const maySeeBookings = organiser || people.some((p) => p.id === me && p.approved);
+  // Anyone with the link can add a name, so booking details wait until an admin has approved it.
+  const maySeeBookings = admin || people.some((p) => p.id === me && p.approved);
 
   return {
     people,

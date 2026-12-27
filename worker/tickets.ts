@@ -1,4 +1,4 @@
-/** Ticket files: kept in KV, opened only by their owner and the organiser, deleted a week after the trip. */
+/** Ticket files: kept in KV, opened only by their owner and admins, deleted a week after the trip. */
 import { MAX_TICKETS_EACH, MAX_TICKET_BYTES } from '../shared/api';
 import type { Env } from './env';
 import { Problem } from './problem';
@@ -45,11 +45,11 @@ export async function addTicket(request: Request, env: Env, me: string): Promise
   return { id };
 }
 
-export async function openTicket(env: Env, id: string, me: string | null, organiser: boolean): Promise<Response> {
+export async function openTicket(env: Env, id: string, me: string | null, admin: boolean): Promise<Response> {
   const row = await env.DB.prepare('SELECT person_id, mime FROM tickets WHERE id = ?').bind(id).first<{ person_id: string; mime: string }>();
   // The same answer whether it is missing or someone else's.
   const missing = new Problem(404, 'That ticket is not here any more.');
-  if (!row || !(organiser || row.person_id === me)) throw missing;
+  if (!row || !(admin || row.person_id === me)) throw missing;
   const file = await env.TICKETS.get(key(id), 'stream');
   if (!file) throw missing;
   return new Response(file, {

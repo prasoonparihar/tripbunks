@@ -43,7 +43,12 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
       <div className="sheet">
         {!me.approved && (
           <p className="note" role="status">
-            The organiser hasn't approved you yet. Fill in your details now. You'll see booking details and can vote once they have.
+            An admin hasn't approved you yet. Fill in your details now. You'll see booking details and can vote once they have.
+          </p>
+        )}
+        {me.admin && !trip.admin && (
+          <p className="note" role="status">
+            You're an admin, but not on this device. On the one you used before, open Organise and make a link for yourself under Admins. Another admin can also send you one.
           </p>
         )}
         <Next trip={trip} me={me} onEdit={onEdit} />
@@ -69,7 +74,10 @@ export function Trip({ trip, me, refresh, onEdit }: { trip: TripState; me: Perso
                 {group.map((p) => (
                   <li key={p.id}>
                     <Avatar id={p.id} size={48} ready={isFinished(p)} />
-                    <span>{p.name}</span>
+                    <span>
+                      {p.name}
+                      {p.admin && <small>Admin</small>}
+                    </span>
                     <span className="sr-only">{isFinished(p) ? 'is ready' : 'has not finished yet'}</span>
                   </li>
                 ))}
@@ -137,7 +145,7 @@ function Next({ trip, me, onEdit }: { trip: TripState; me: PersonView; onEdit: (
       </a>,
     );
   }
-  if (trip.organiser && waiting.length > 0) {
+  if (trip.admin && waiting.length > 0) {
     return card(
       <SlidersHorizontal size={22} />,
       `Waiting for ${count(waiting.length, 'person', 'people')}`,

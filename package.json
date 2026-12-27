@@ -53,7 +53,7 @@
         "description": "Secret part of the link you send the group. Letters and numbers only, at least 12. Make one with `openssl rand -hex 16`."
       },
       "ORGANISER_CODE": {
-        "description": "Secret part of the organiser's own link. At least 12 characters, and different from GROUP_CODE. Make one with `openssl rand -hex 16`."
+        "description": "Secret part of the owner's link, which makes someone an admin. At least 12 characters, and different from GROUP_CODE. Make one with `openssl rand -hex 16`."
       },
       "SESSION_SECRET": {
         "description": "Signs sign-in cookies and protects PINs. At least 24 characters. Make one with `openssl rand -hex 16`. The site stays closed while any of these three is still 'changeme'."

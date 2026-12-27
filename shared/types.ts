@@ -39,7 +39,7 @@ export interface Traveller {
   arrivalChoice: ArrivalChoice | null;
   /** True once they have pressed "These are right" on their nights. */
   nightsConfirmed: boolean;
-  /** False while someone who added themselves waits for the organiser. */
+  /** False while someone who added themselves waits for an admin. */
   approved: boolean;
 }
 
@@ -64,7 +64,7 @@ export interface Stay {
   bedNote: string;
   /** Listed price for each night of our stay, in satang. Null means "to check". */
   rates: (number | null)[];
-  /** A real quote for the whole stay, typed in by the organiser, in satang. */
+  /** A real quote for the whole stay, typed in by an admin, in satang. */
   quote: number | null;
   minNights: number;
   checkedOn: string;

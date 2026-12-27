@@ -35,7 +35,8 @@ Friends never need an app or an account. They open the link in a browser and cho
 | --- | --- |
 | Someone with the group link | Names, travel dates and times, nights, stays and votes |
 | Someone signed in and approved | The above, booking details, and their own flight numbers, note and tickets |
-| Anyone with the organiser link | Everything on the site, including all tickets |
+| Admins | Everything on the site, including all tickets |
+| Anyone with the owner's link | Nothing at first, but they can make themselves an admin |
 | Whoever controls the Cloudflare account | Everything stored, except the PINs themselves, which are kept as a keyed hash |
 | This project's maintainers | Nothing |
 
@@ -95,7 +96,7 @@ Edit `seed/trip.json` **before** you load the live database. Otherwise the demo 
 
 | Field | What to put there |
 | --- | --- |
-| `replyBy`, `bookBy` | Deadlines. The organiser can change them later on the site. |
+| `replyBy`, `bookBy` | Deadlines. An admin can change them later on the site. |
 | `rate` | Rupees per baht in ten-thousandths (2.7394 is `27394`), and its date. It is refreshed after the first visit. |
 | `people[].id` | A short, unique id in lower-case letters. Do not use a full stop, because it breaks sign-in. |
 | `people[].name` | The name everyone sees, 24 characters at most. |
@@ -131,7 +132,7 @@ The last command builds the site, sets up the live database, loads `seed/trip.js
 | Secret | What it is |
 | --- | --- |
 | `GROUP_CODE` | The secret part of the link you send to the group |
-| `ORGANISER_CODE` | The secret part of your own link |
+| `ORGANISER_CODE` | The secret part of the owner's link, which is only for you |
 | `SESSION_SECRET` | Signs the cookies and protects the PINs. Nobody types it. |
 
 Run this three times to make three different values. Save them in a password manager:
@@ -153,10 +154,13 @@ Do not reuse the values from `.dev.vars`. If the site says "This site is not set
 ## 8. Check it, then send the link
 
 1. Open `https://NAME.YOUR-ACCOUNT.workers.dev`. In a private window it should say you need the group link.
-2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. You should see the Organise tab. Keep this link to yourself.
+2. Open `https://NAME.YOUR-ACCOUNT.workers.dev/o/ORGANISER_CODE`. Pick your own name, choose a PIN and press "Become an admin". You should land on the Organise tab. Keep this link to yourself.
 3. Open `https://NAME.YOUR-ACCOUNT.workers.dev/t/GROUP_CODE` in a private window. You should see the names, but no Organise tab.
-4. Pick your own name and set your PIN first, so nobody else can take it.
-5. In the Organise tab, copy the invitation or send it by WhatsApp to a private group chat. It contains the group link.
+4. In the Organise tab, copy the invitation or send it by WhatsApp to a private group chat. It contains the group link.
+
+Until you finish step 2, the group link says the trip isn't ready yet.
+
+To share the work, open Organise, then Admins, and make a one-time link for someone who has set their PIN. If you change phone, make a link for yourself there first.
 
 Ask people to set their PIN soon. Until they do, anyone with the link can take their name.
 
@@ -175,7 +179,9 @@ npm test
 npm run deploy
 ```
 
-`npm run deploy` also applies new database changes. To change a link code, run its `secret put` command again. A new `GROUP_CODE` stops the old link. A new `ORGANISER_CODE` also signs out every organiser. A new `SESSION_SECRET` signs out everyone and makes every PIN stop working, so you would have to reset them all.
+`npm run deploy` also applies new database changes. To change a link code, run its `secret put` command again. A new `GROUP_CODE` stops the old link. A new `ORGANISER_CODE` stops the old owner's link, and admins stay admins. A new `SESSION_SECRET` signs out everyone and makes every PIN stop working. You would have to open the owner's link, choose a new PIN, become an admin again and reset the others.
+
+Coming from a version without named admins? After updating, open your organiser link once more, sign in and press "Become an admin". Nobody is an admin until you do. Everyone's answers stay.
 
 ## Back up (not tested)
 

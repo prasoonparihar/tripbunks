@@ -26,7 +26,7 @@ export async function seed(data: SeedData = DATA): Promise<void> {
 
 /** Starts a test from a clean database. */
 export async function reset(): Promise<void> {
-  const tables = ['tickets', 'votes', 'stops', 'stay_rates', 'stays', 'prefs', 'nights', 'flights', 'people', 'settings'];
+  const tables = ['activity', 'admin_invites', 'admins', 'tickets', 'votes', 'stops', 'stay_rates', 'stays', 'prefs', 'nights', 'flights', 'people', 'settings'];
   await env.DB.batch(tables.map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await seed();
   // A fresh rate, so tests never call the real exchange-rate service.
@@ -81,9 +81,18 @@ export async function signedIn(personId: string, pin = '1234'): Promise<Phone> {
   return phone;
 }
 
-export async function organiser(): Promise<Phone> {
+/** A phone that has just opened the owner's link. */
+export async function owner(): Promise<Phone> {
   const phone = new Phone();
   await (await phone.raw('GET', '/o/test-organiser-code')).body?.cancel();
+  return phone;
+}
+
+/** An admin who got there with the owner's link. Priya, unless a test says otherwise. */
+export async function admin(personId = 'priya'): Promise<Phone> {
+  const phone = await owner();
+  const replies = [await phone.claim(personId), await phone.call('POST', '/api/become-admin')];
+  if (replies.some((r) => r.status !== 200)) throw new Error(JSON.stringify(replies.map((r) => r.body)));
   return phone;
 }
 

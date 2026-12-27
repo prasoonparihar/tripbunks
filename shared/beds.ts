@@ -15,7 +15,7 @@ export const LATE_LANDING_FROM = '20:00';
 
 export type Why =
   | 'answer' // they told us
-  | 'organiser' // the organiser set it
+  | 'organiser' // an admin set it
   | 'before-landing'
   | 'after-leaving'
   | 'lands-elsewhere' // lands in a different part of Thailand from the group
@@ -145,7 +145,7 @@ export function planFor(person: Traveller): TravellerPlan {
   return { nights, flags, questions };
 }
 
-/** People who count towards beds, costs and votes. A name someone just added doesn't, until the organiser approves it. */
+/** People who count towards beds, costs and votes. A name someone just added doesn't, until an admin approves it. */
 export const approvedOnly = <T extends Traveller>(people: readonly T[]): T[] => people.filter((p) => p.approved);
 
 /** The first night the group itself sleeps in a city. */
@@ -174,7 +174,7 @@ export interface NightCount {
 /**
  * How many beds to book for each night.
  *
- * The organiser sets a starting number per city, which can differ from the
+ * An admin sets a starting number per city, which can differ from the
  * sheet: 6 for Pattaya when the sheet has 8. That gap is an assumption about
  * people who have not replied, so it shrinks as they do. The result never drops
  * below the people confirmed, never rises above the people who could still

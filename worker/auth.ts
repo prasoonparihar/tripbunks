@@ -8,7 +8,10 @@ export const SESSION_ENDS = Date.UTC(2027, 10, 1);
 /** Shorter codes could be guessed, and placeholders are public. */
 const MIN_LENGTH = { GROUP_CODE: 12, ORGANISER_CODE: 12, SESSION_SECRET: 24 } as const;
 const ME = 'trip_me';
-const ORGANISER = 'trip_organiser';
+const OWNER = 'trip_owner';
+const ADMIN = 'trip_admin';
+/** The owner's link only has to last long enough to pick a name and press a button. */
+const OWNER_SECONDS = 60 * 60;
 
 async function sign(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -82,15 +85,37 @@ export async function readPerson(request: Request, env: Env): Promise<string | n
   return row && String(row.session_version) === version ? id : null;
 }
 
-// The organiser's cookie is tied to their code, so changing the code signs them out everywhere.
-const organiserMac = (env: Env, expires: string) => sign(env.SESSION_SECRET, `organiser:${env.ORGANISER_CODE}:${expires}`);
+/** The secret part of a one-time admin link. Too long to guess. */
+export const newInviteCode = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const inviteMac = (env: Env, code: string): Promise<string> => sign(env.SESSION_SECRET, `invite:${code}`);
 
-export async function organiserCookie(request: Request, env: Env): Promise<string> {
-  const expires = String(expiry());
-  return cookie(request, ORGANISER, `${expires}.${await organiserMac(env, expires)}`, lifetime());
+// Tied to the owner's code, so changing the code ends it.
+const ownerMac = (env: Env, expires: string) => sign(env.SESSION_SECRET, `owner:${env.ORGANISER_CODE}:${expires}`);
+
+/** Shows that someone opened the owner's link in the last hour. It lets them become an admin, and nothing else until they do. */
+export async function ownerCookie(request: Request, env: Env): Promise<string> {
+  const seconds = Math.min(OWNER_SECONDS, lifetime());
+  const expires = String(Math.floor(Date.now() / 1000) + seconds);
+  return cookie(request, OWNER, `${expires}.${await ownerMac(env, expires)}`, seconds);
 }
 
-export async function isOrganiser(request: Request, env: Env): Promise<boolean> {
-  const [expires, mac] = (readCookie(request, ORGANISER) ?? '').split('.');
-  return Boolean(expires && mac) && isCurrent(expires!) && sameSecret(mac!, await organiserMac(env, expires!));
+export const clearOwnerCookie = (request: Request): string => cookie(request, OWNER, '', 0);
+
+export async function isOwner(request: Request, env: Env): Promise<boolean> {
+  const [expires, mac] = (readCookie(request, OWNER) ?? '').split('.');
+  return Boolean(expires && mac) && isCurrent(expires!) && sameSecret(mac!, await ownerMac(env, expires!));
+}
+
+/** Kept on each device where an admin used the owner's link or a one-time link. A PIN alone never gives this. */
+export async function adminCookie(request: Request, env: Env, personId: string, key: string): Promise<string> {
+  const payload = `${personId}.${key}.${expiry()}`;
+  return cookie(request, ADMIN, `${payload}.${await sign(env.SESSION_SECRET, `admin:${payload}`)}`, lifetime());
+}
+
+/** Whether the signed-in person is an admin on this device, and has not been removed since. */
+export async function isAdmin(request: Request, env: Env, me: string | null): Promise<boolean> {
+  const [id, key, expires, mac] = (readCookie(request, ADMIN) ?? '').split('.');
+  if (!me || id !== me || !key || !expires || !mac || !isCurrent(expires)) return false;
+  if (!(await sameSecret(mac, await sign(env.SESSION_SECRET, `admin:${id}.${key}.${expires}`)))) return false;
+  return (await env.DB.prepare('SELECT 1 FROM admins WHERE person_id = ? AND key = ?').bind(id, key).first()) !== null;
 }

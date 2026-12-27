@@ -45,7 +45,7 @@ export function Room({ me, refresh, onSaved, phuketFlight }: StepProps & { phuke
       </fieldset>
       <label className="field">
         <span className="field-label">
-          Anything else? <small>Only the organiser sees this</small>
+          Anything else? <small>Only the admins see this</small>
         </span>
         <textarea rows={3} maxLength={MAX_NOTE} value={note} placeholder="Sharing with Rohan, light sleeper…" onChange={(e) => setNote(e.target.value)} />
       </label>

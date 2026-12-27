@@ -1,5 +1,5 @@
 /** Talks to the Worker. */
-import type { ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
+import type { Activity, ApiProblem, Booking, FlightBody, NightsBody, Prefs, TripState } from '../../shared/api';
 import type { CityId, VoteValue } from '../../shared/types';
 
 const CODE_KEY = 'trip-code';
@@ -49,7 +49,10 @@ const ok = (method: string, path: string, body?: unknown): Promise<void> => call
 
 export const api = {
   trip: () => call<TripState>('GET', '/api/trip'),
-  claim: (who: { personId: string; code?: string } | { name: string }, pin: string) => ok('POST', '/api/claim', { ...who, pin }),
+  claim: (who: { personId: string; code?: string; replacePin?: boolean } | { name: string }, pin: string) => ok('POST', '/api/claim', { ...who, pin }),
+  /** For whoever opened the owner's link. */
+  becomeAdmin: () => ok('POST', '/api/become-admin'),
+  acceptAdmin: (code: string) => ok('POST', '/api/become-admin/accept', { code }),
   leave: () => ok('POST', '/api/leave'),
   saveFlights: (flights: { in: FlightBody; out: FlightBody }) => ok('PUT', '/api/me/flights', flights),
   saveNights: (nights: NightsBody) => ok('PUT', '/api/me/nights', nights),
@@ -66,6 +69,11 @@ export const api = {
     resetPin: (personId: string) => call<{ code: string }>('POST', '/api/organise/pin-reset', { personId }),
     remove: (personId: string) => ok('DELETE', `/api/organise/people/${personId}`),
     quote: (stayId: string, quote: number | null) => ok('PUT', `/api/organise/quote/${stayId}`, { quote }),
+    admins: {
+      invite: (personId: string) => call<{ code: string }>('POST', '/api/organise/admins', { personId }),
+      remove: (personId: string) => ok('DELETE', `/api/organise/admins/${personId}`),
+    },
+    activity: () => call<Activity[]>('GET', '/api/organise/activity'),
     dates: (replyBy: string, bookBy: string) => ok('PUT', '/api/organise/dates', { replyBy, bookBy }),
   },
 };

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { bedsFor, headcounts } from '../../shared/beds';
 import { stayCost, whosWhere } from '../../shared/trip';
 import type { TripState } from '../../shared/api';
-import { DATA, Phone, confirmAll, flight, organiser, reset, seed, signedIn } from './helpers';
+import { DATA, Phone, confirmAll, flight, admin, reset, seed, signedIn } from './helpers';
 
 beforeEach(reset);
 
@@ -62,12 +62,12 @@ describe('flights', () => {
     expect((await (await signedIn('asha')).call('PUT', '/api/me/flights', body)).status).toBe(400);
   });
 
-  it('tidies the flight number, and shows it only to its owner and the organiser', async () => {
+  it('tidies the flight number, and shows it only to its owner and an admin', async () => {
     const phone = await signedIn('asha');
     await phone.call('PUT', '/api/me/flights', { in: flight('2027-10-13', '07:00', { flightNo: 'ai-332', airport: 'BKK' }) });
     const seen = async (p: Phone) => person(await p.trip(), 'asha').confirmed.in!.flightNo;
     expect(await seen(phone)).toBe('AI332');
-    expect(await seen(await organiser())).toBe('AI332');
+    expect(await seen(await admin())).toBe('AI332');
     expect(await seen(await signedIn('rohan'))).toBeNull();
     expect(person(await new Phone().trip(), 'asha').confirmed.in).toMatchObject({ date: '2027-10-13', time: '07:00' });
   });
@@ -128,11 +128,11 @@ describe('nights', () => {
 describe('preferences', () => {
   const prefs = { sharing: 'own-bed', note: "Light sleeper <script>alert('hi')</script>", passport: true, visa: true, phuketFlight: true, arrivalCard: false };
 
-  it('keeps them between the person and the organiser', async () => {
+  it('keeps them between the person and an admin', async () => {
     const phone = await signedIn('rohan');
     expect((await phone.call('PUT', '/api/me/prefs', prefs)).status).toBe(200);
     expect(person(await phone.trip(), 'rohan').private!.prefs).toEqual(prefs);
-    expect(person(await (await organiser()).trip(), 'rohan').private!.prefs).toEqual(prefs);
+    expect(person(await (await admin()).trip(), 'rohan').private!.prefs).toEqual(prefs);
     for (const other of [new Phone(), await signedIn('asha')]) {
       const text = JSON.stringify(await other.trip());
       expect(text).not.toContain('Light sleeper');
@@ -174,11 +174,11 @@ describe('without signing in', () => {
 });
 
 describe('loading the plan again', () => {
-  it("fails without touching anyone's answers, votes or the organiser's settings", async () => {
+  it("fails without touching anyone's answers, votes or an admin's settings", async () => {
     const phone = await signedIn('asha');
     await confirmAll(phone, ['2027-10-14', '09:30'], ['2027-10-18', '11:00']);
     await phone.call('PUT', '/api/me/vote', { stayId: 'pat-1', value: 'love' });
-    const boss = await organiser();
+    const boss = await admin();
     await boss.call('PUT', '/api/organise/stops/pattaya', { startCount: 7, bookedBy: 'rohan', chosenStayId: 'pat-1', bookedCount: 7 });
     await boss.call('PUT', '/api/organise/quote/pat-1', { quote: 1_600_000 });
     await boss.call('PUT', '/api/organise/dates', { replyBy: '2027-08-22', bookBy: '2027-08-27' });

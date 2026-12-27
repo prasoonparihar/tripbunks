@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isFinished } from '../shared/api';
 import { useTrip } from './lib/hooks';
+import { BecomeAdmin } from './screens/BecomeAdmin';
 import { Cover } from './screens/Cover';
 import { Done } from './screens/Done';
 import { Flow, STEPS, type Step } from './screens/Flow';
@@ -23,6 +24,9 @@ type TabId = (typeof TABS)[number]['id'];
 /** "#stays/phuket" opens the Stays tab at Phuket. */
 const tabInAddress = (): TabId => TABS.find((t) => `#${t.id}` === location.hash.split('/')[0])?.id ?? 'trip';
 
+/** "#admin/CODE" is a one-time admin link. The part after # is never sent to the server or seen by link previews. */
+const inviteInAddress = (): string | null => /^#admin\/([0-9a-f]+)$/.exec(location.hash)?.[1] ?? null;
+
 /** Lets the browser blend from one screen to the next, where it can. */
 function blend(change: () => void): void {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
@@ -40,6 +44,8 @@ type View = { kind: 'tabs' } | { kind: 'flow'; step: Step; single: boolean } | {
 export function App() {
   const { trip, problem, refresh } = useTrip();
   const [tab, setTab] = useState(tabInAddress);
+  const [invite, setInvite] = useState(inviteInAddress);
+  const [notNow, setNotNow] = useState(false);
   const [view, setViewNow] = useState<View | null>(null);
   const setView = useCallback((next: View) => blend(() => setViewNow(next)), []);
 
@@ -47,6 +53,7 @@ export function App() {
     const changed = () =>
       blend(() => {
         setTab(tabInAddress());
+        setInvite(inviteInAddress());
         window.scrollTo({ top: 0, behavior: 'instant' });
       });
     window.addEventListener('hashchange', changed);
@@ -86,30 +93,39 @@ export function App() {
     );
   }
 
-  const tabs = TABS.filter((t) => t.id !== 'organise' || trip.organiser);
+  const tabs = TABS.filter((t) => t.id !== 'organise' || trip.admin);
   const open = tabs.some((t) => t.id === tab) ? tab : 'trip';
-  // The organiser can use their tab without picking a name.
-  if (!me && !(trip.organiser && open === 'organise')) {
+  if (!me) {
+    const purpose = invite ? 'invite' : !trip.owner ? null : trip.people.some((p) => p.admin) ? 'owner' : 'set-up';
     return (
       <FacesOf people={trip.people}>
-        <Cover trip={trip} refresh={refresh} />
-        {trip.organiser && (
-          <a className="organiser-link" href="#organise">
-            <SlidersHorizontal size={16} /> Organise
-          </a>
-        )}
+        <Cover trip={trip} purpose={purpose} refresh={refresh} />
       </FacesOf>
     );
   }
 
-  if (me && view?.kind === 'flow') {
+  if (!trip.admin && (invite || (trip.owner && !notNow))) {
+    return (
+      <BecomeAdmin
+        me={me}
+        invite={invite}
+        refresh={refresh}
+        onClose={(next) => {
+          setNotNow(true);
+          location.hash = next;
+        }}
+      />
+    );
+  }
+
+  if (view?.kind === 'flow') {
     return (
       <FacesOf people={trip.people}>
         <Flow key={view.step} me={me} start={view.step} single={view.single} refresh={refresh} onClose={() => setView({ kind: 'tabs' })} onFinish={() => setView({ kind: 'done' })} />
       </FacesOf>
     );
   }
-  if (me && view?.kind === 'done') {
+  if (view?.kind === 'done') {
     return (
       <FacesOf people={trip.people}>
         <Done
@@ -140,9 +156,9 @@ export function App() {
         </p>
       )}
       <main>
-        {open === 'trip' && me && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} />}
+        {open === 'trip' && <Trip trip={trip} me={me} refresh={refresh} onEdit={(step) => setView({ kind: 'flow', step, single: isFinished(me) })} />}
         {open === 'whos-where' && <WhosWhere trip={trip} />}
-        {open === 'stays' && me && <Stays key={location.hash} trip={trip} me={me} refresh={refresh} />}
+        {open === 'stays' && <Stays key={location.hash} trip={trip} me={me} refresh={refresh} />}
         {open === 'organise' && <Organise trip={trip} refresh={refresh} />}
       </main>
     </FacesOf>

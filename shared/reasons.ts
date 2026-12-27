@@ -14,7 +14,7 @@ export function reasonFor(plan: NightPlan, person: Traveller): string | null {
     case 'answer':
       return { in: 'You asked for a bed.', maybe: "You're not sure yet.", out: "You said you don't need a bed." }[plan.need];
     case 'organiser':
-      return "The organiser set this. Change it if it's wrong.";
+      return "An admin set this. Change it if it's wrong.";
     case 'before-landing':
       return `You land on ${shortDay(landing.date)}${landsAt}.`;
     case 'after-leaving':

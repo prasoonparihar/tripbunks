@@ -22,21 +22,25 @@ The planner is made for one small group of friends who trust each other. It is n
 | --- | --- | --- |
 | Someone without the link | – | The empty page. The API refuses them. |
 | Someone with the group link | A secret code in the address | Names, travel dates and times, who sleeps where, votes and stays. They can pick a name or add their own. |
-| A signed-in person | A name and a PIN | The above, plus booking details, and their own flight numbers, notes and tickets. Someone who added their own name sees no booking details until the organiser approves them. |
-| The organiser | A separate secret link | Everything, including every ticket. They can change the plan, reset PINs and remove people. |
+| A signed-in person | A name and a PIN | The above, plus booking details, and their own flight numbers, notes and tickets. Someone who added their own name sees no booking details until an admin approves them. |
+| An admin | Signed in, on a device where they accepted a one-time admin link or used the owner's link | Everything, including every ticket. They can change the plan, reset PINs, remove people, and add or remove admins. |
+| The site's owner | A separate secret link | Nothing until they sign in. Then they can become an admin. They can also choose a new PIN for any name, so a lone admin can't be locked out for good. |
 
-- **Codes and cookies.** Codes are compared in constant time. Sign-in cookies are signed, sent only over HTTPS on a live site, and hidden from page scripts. PINs are stored only as a keyed hash. Repeated wrong PINs lock a name for longer each time, and a PIN reset needs a one-time code from the organiser.
+- **Codes and cookies.** Codes are compared in constant time. Sign-in cookies are signed, sent only over HTTPS on a live site, and hidden from page scripts. PINs are stored only as a keyed hash. Repeated wrong PINs lock a name for longer each time, and a PIN reset needs a one-time code from an admin.
+- **Admin access** never comes from a PIN alone. Each device needs its own one-time link, which works once, for 48 hours, for one named person. Opening a link does nothing until a button is pressed, so chat previews cannot use it up. Removing an admin ends their access on every device at once. The last admin cannot be removed.
+- **The list of changes** says which admin did what. It leaves out codes, links and booking details, and keeps the newest 200 lines.
 - **Changes** need a custom request header, so another website cannot make them on someone's behalf.
-- **Tickets** are read on the person's own device, then stored. The server accepts only PDF, PNG, JPG and WebP, checked from the file's contents, up to 10 MB each and 4 per person. Only the owner and the organiser can open them. Files expire on a date set in the code.
-- **Typed text** is shown as text, never as HTML. Links typed by the organiser must be `https://`.
+- **Tickets** are read on the person's own device, then stored. The server accepts only PDF, PNG, JPG and WebP, checked from the file's contents, up to 10 MB each and 4 per person. Only the person who added them and the admins can open them. Files expire on a date set in the code.
+- **Typed text** is shown as text, never as HTML. Links typed by admins must be `https://`.
 - **The address holds the group code**, so pages send no referrer, ask search engines to stay away, and request logging is off in the Worker's configuration.
 
 ## Known limits
 
 - **The group link is the main lock.** Treat everyone who has it as a member of the trip. If it leaks, change it.
 - **PINs are a light lock between friends.** They are not a replacement for real accounts.
-- **There is one organiser role and one organiser link.** Everyone who uses it has the same power. It cannot be withdrawn from one person, and there is no record of who changed what.
-- **Files are not end-to-end encrypted.** The organiser, and whoever controls the Cloudflare account, can read them.
+- **All admins have the same power**, and any admin can remove any other, including whoever set up the trip.
+- **The owner's link always works.** Someone you remove as an admin can come back if they still have it, so change `ORGANISER_CODE` when you remove a person who knows it.
+- **Files are not end-to-end encrypted.** Admins, and whoever controls the Cloudflare account, can read them.
 - **Only ticket files expire by themselves.** Names, flights, notes and votes stay in the database until you delete them.
 - **There is no built-in rate limiting** across the whole site.
 
@@ -55,9 +59,9 @@ Before you share the link:
 While the trip is on:
 
 - [ ] Send the group link only in a private chat, and never post a screenshot that shows the address.
-- [ ] Keep the organiser link to yourself. Do not open it on a shared device.
+- [ ] Keep the owner's link to yourself. Do not open it on a shared device.
 - [ ] Ask people to hide booking references and passport numbers before they upload a ticket. The planner needs only dates, times, airports and flight numbers.
-- [ ] If a link leaks, change that code and deploy again. Changing `ORGANISER_CODE` signs out every organiser. Changing `SESSION_SECRET` signs out everyone and makes every saved PIN stop working, so each PIN then has to be reset.
+- [ ] If a link leaks, change that code and deploy again. Changing `ORGANISER_CODE` stops the old owner's link, and admins stay admins. Changing `SESSION_SECRET` signs out everyone, including admins, and makes every saved PIN stop working. Open the owner's link to choose a new PIN and be an admin again, then reset the others.
 - [ ] Install updates, then delete old deployments you no longer need.
 
 After the trip:

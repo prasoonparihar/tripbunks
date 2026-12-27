@@ -46,13 +46,13 @@ flowchart LR
 
 ## Requests and access
 
-There are three kinds of access. They add up: an organiser can also be signed in as a person.
+Access adds up: the group link, then a name and PIN, then being an admin on this device. The owner's link is only for making the first admin, or getting back in.
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor F as Friend
-  actor O as Organiser
+  actor O as Owner or invited admin
   participant W as Worker
   participant D as D1
 
@@ -76,7 +76,7 @@ sequenceDiagram
     W->>D: Use up one of 5 tries, then compare
     W-->>F: Cookie, or 403, or 423 when locked
   else PIN was reset
-    F->>W: Also send the organiser's one-time code
+    F->>W: Also send an admin's one-time code
     W->>D: Check the code, store the new PIN
     W-->>F: Signed cookie trip_me
   else Name is new
@@ -84,23 +84,34 @@ sequenceDiagram
     W-->>F: Signed cookie trip_me
   end
 
-  Note over O,D: Organiser link
-  O->>W: Open /o/ORGANISER_CODE
-  W-->>O: Signed cookie trip_organiser, forward to /t/GROUP_CODE#organise
+  Note over O,D: Becoming an admin
+  alt Owner's link
+    O->>W: Open /o/ORGANISER_CODE
+    W-->>O: Cookie trip_owner for an hour, forward to /t/GROUP_CODE#organise
+    O->>W: Sign in, then POST /api/become-admin
+  else One-time link
+    O->>W: Open /t/GROUP_CODE#admin/CODE and sign in
+    O->>W: POST /api/become-admin/accept with the code
+    W->>D: Use up the link, if it is for this person
+  end
+  W->>D: Add to admins
+  W-->>O: Signed cookie trip_admin
   O->>W: PUT /api/organise/... with header and cookie
   W->>D: Save the change
 ```
 
 What each kind of access can read:
 
-| Detail | Group link | Signed in and approved | Organiser |
+| Detail | Group link | Signed in and approved | Admin |
 | --- | --- | --- | --- |
 | Names, flight dates, times and airports, nights, stays, votes, deadlines | Yes | Yes | Yes |
 | Which stay is chosen, who books it, how many it is booked for | Yes | Yes | Yes |
 | Address, invitation link, check-in times, total paid, house note | No | Yes | Yes |
+| Who the admins are | Yes | Yes | Yes |
+| What admins changed | No | No | Yes |
 | Flight numbers, sleeping wish, note, checklist, ticket files | No | Own only | Everyone's |
 
-Everyone in the starting plan is approved. Someone who adds their own name is not, until the organiser approves them. Before that, they can save their own answers and tickets, but they cannot vote or see booking details, and they do not count towards beds, costs or votes.
+Everyone in the starting plan is approved. Someone who adds their own name is not, until an admin approves them. Before that, they can save their own answers and tickets, but they cannot vote or see booking details, and they do not count towards beds, costs or votes.
 
 More details:
 
@@ -108,7 +119,9 @@ More details:
 - If any of the three secrets is missing, too short or still a "change me" placeholder, the Worker answers every request it handles with 503. The shortest lengths are in `worker/auth.ts`.
 - Five wrong PINs lock a name for 15 minutes, then 1, 6 and 24 hours in later rounds. A correct PIN starts again from the beginning.
 - Resetting a PIN raises the person's `session_version`, so cookies with the old version stop working. The one-time code lasts 48 hours and allows 10 tries. It works even while the name is locked.
-- The organiser cookie is signed over `ORGANISER_CODE`. Changing that code signs out every organiser.
+- An admin needs two cookies: `trip_me` and a `trip_admin` for the same person. A PIN gives only the first. `trip_admin` holds a random key from the `admins` table, so removing someone ends it on every device, and adding them again does not bring it back.
+- The code in a one-time admin link comes after the `#`, so it is not sent to the server or to link previews when the page is opened. The database keeps only a keyed hash. Links made by an admin stop working when that admin is removed.
+- The `trip_owner` cookie lasts an hour and is signed over `ORGANISER_CODE`. It also lets its holder replace a PIN, because otherwise a lone admin who forgot theirs could never get back in.
 - Sign-in cookies last until the fixed date `SESSION_ENDS` in `worker/auth.ts`. The end date is signed into the cookie. After it, nobody can stay signed in.
 
 ## Adding a ticket
@@ -167,6 +180,8 @@ erDiagram
   people ||--o{ votes : "casts"
   people |o--o{ stops : "books"
   stays ||--o{ votes : "receives"
+  people ||--o| admins : "may be"
+  people ||--o| admin_invites : "may be invited by"
   stays ||--o{ stay_rates : "lists"
   stays |o--o{ stops : "is chosen for"
 
@@ -261,16 +276,34 @@ erDiagram
     text stay_id PK, FK
     text value "love, happy or no"
   }
+  admins {
+    text person_id PK, FK
+    text key "part of the admin cookie"
+    int added_at
+  }
+  admin_invites {
+    text person_id PK, FK
+    text mac UK "keyed hash of the link's code"
+    text made_by FK
+    int expires
+  }
+  activity {
+    int id PK
+    int at
+    text who
+    text what
+  }
   settings {
     text key PK
     text value
   }
 ```
 
+- `activity` stands alone too. It copies names in, so it still makes sense after someone is removed, and keeps the newest 200 lines.
 - `settings` stands alone. It holds `reply_by`, `book_by` and `rate`.
 - The `sheet_*` columns hold the plan you start with, from `seed/trip.json`. The site never changes them. People who add themselves have none.
 - Ticket files are in KV under `ticket:<id>`. KV deletes them on the date set in `worker/tickets.ts`. The rows in `tickets` stay.
-- Deleting a person deletes their flights, nights, preferences, votes and ticket rows. The organiser route also deletes their files from KV.
+- Deleting a person deletes their flights, nights, preferences, votes and ticket rows. The admin route also deletes their files from KV.
 
 ## From answers to beds and costs
 
@@ -305,7 +338,7 @@ flowchart TD
 
 Only approved people count, here and in the costs and votes below.
 
-The organiser sets a "Plan for" number per city. It can differ from the starting plan, because it is a guess about people who have not replied. The gap shrinks as they reply. The result is never below the people confirmed, never above the people who could still come, and exact once everyone has replied. "Not sure" counts as needing a bed.
+An admin sets a "Plan for" number per city. It can differ from the starting plan, because it is a guess about people who have not replied. The gap shrinks as they reply. The result is never below the people confirmed, never above the people who could still come, and exact once everyone has replied. "Not sure" counts as needing a bed.
 
 **Costs** (`shared/money.ts`, `shared/trip.ts`)
 
@@ -316,34 +349,39 @@ The organiser sets a "Plan for" number per city. It can differ from the starting
 
 **Votes** (`countVotes`)
 
-Only approved people sleeping in a city count. Fewest "Not for me" comes first, then most "Love it", then most "Good". A tie has no leader. The organiser makes the choice. Voting closes when the city is marked as booked.
+Only approved people sleeping in a city count. Fewest "Not for me" comes first, then most "Love it", then most "Good". A tie has no leader. An admin makes the choice. Voting closes when the city is marked as booked.
 
 ## API routes
 
-Every route needs the group code in the `X-Trip-Code` header, except opening a ticket. "Signed in" means a valid `trip_me` cookie. "Organiser" means a valid `trip_organiser` cookie.
+Every route needs the group code in the `X-Trip-Code` header, except opening a ticket. "Signed in" means a valid `trip_me` cookie. "Admin" also needs a valid `trip_admin` cookie.
 
 | Method and path | Who may call it | What it does |
 | --- | --- | --- |
 | `GET /api/trip` | Group link | The whole trip, with private details removed as shown above |
-| `POST /api/claim` | Group link | Sign in, set a first PIN, use a reset code, or add a new name |
+| `POST /api/claim` | Group link | Sign in, set a first PIN, use a reset code, or add a new name. With the owner's cookie, also replace a PIN |
+| `POST /api/become-admin` | Signed in, with the owner's cookie | Become an admin |
+| `POST /api/become-admin/accept` | Signed in as the invited person | Use up a one-time admin link |
 | `POST /api/leave` | Group link | Sign out on this device |
 | `PUT /api/me/flights` | Signed in | Save one or both flights |
 | `PUT /api/me/nights` | Signed in | Save night answers and the arrival choice |
 | `PUT /api/me/prefs` | Signed in | Save the sleeping wish, note and checklist |
 | `PUT /api/me/vote` | Signed in, approved and sleeping in that city | Save a vote. Clearing one needs only a sign-in. Both stop once the city is booked |
 | `POST /api/tickets` | Signed in | Store a ticket file |
-| `GET /api/tickets/:id` | Its owner or the organiser, no header | Open a ticket. Everyone else gets 404 |
+| `GET /api/tickets/:id` | Its owner or an admin, no header | Open a ticket. Everyone else gets 404 |
 | `DELETE /api/tickets/:id` | Its owner | Delete a ticket and its file |
-| `PUT /api/organise/stops/:city` | Organiser | Set "Plan for", chosen stay, who books, booked count |
-| `PUT /api/organise/booking/:city` | Organiser | Save the booking details |
-| `PUT /api/organise/going` | Organiser | Take someone off a city, or put them back |
-| `POST /api/organise/pin-reset` | Organiser | Clear a PIN, end that person's sessions and return a one-time code |
-| `POST /api/organise/approve` | Organiser | Approve someone who added themselves |
-| `DELETE /api/organise/people/:id` | Organiser | Remove someone who is not in the starting plan |
-| `PUT /api/organise/quote/:stayId` | Organiser | Save or clear a real quote |
-| `PUT /api/organise/dates` | Organiser | Change the reply and booking deadlines |
+| `PUT /api/organise/stops/:city` | Admin | Set "Plan for", chosen stay, who books, booked count |
+| `PUT /api/organise/booking/:city` | Admin | Save the booking details |
+| `PUT /api/organise/going` | Admin | Take someone off a city, or put them back |
+| `POST /api/organise/pin-reset` | Admin | Clear a PIN, end that person's sessions and return a one-time code |
+| `POST /api/organise/approve` | Admin | Approve someone who added themselves |
+| `DELETE /api/organise/people/:id` | Admin | Remove someone who is not in the starting plan |
+| `PUT /api/organise/quote/:stayId` | Admin | Save or clear a real quote |
+| `PUT /api/organise/dates` | Admin | Change the reply and booking deadlines |
+| `POST /api/organise/admins` | Admin | Make a one-time admin link |
+| `DELETE /api/organise/admins/:id` | Admin | Remove an admin. The last one stays |
+| `GET /api/organise/activity` | Admin | The newest 50 lines of what admins changed |
 
-Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when a form box is wrong. Outside the API, `/o/:code` signs the organiser in, and `/` and `/t/:code` return the page.
+Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when a form box is wrong. Outside the API, `/o/:code` sets the owner's cookie, and `/` and `/t/:code` return the page.
 
 ## Where to change what
 

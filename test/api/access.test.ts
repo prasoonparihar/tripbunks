@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Phone, organiser, reset, signedIn } from './helpers';
+import { Phone, admin, reset, signedIn } from './helpers';
 
 beforeEach(reset);
 
@@ -9,7 +9,7 @@ describe('the group link', () => {
     ['no code', null],
     ['a wrong code', 'test-group-codf'],
     ['an empty code', ''],
-    ["the organiser's code in its place", 'test-organiser-code'],
+    ["the owner's code in its place", 'test-organiser-code'],
   ])('shows nothing with %s', async (_, code) => {
     const stranger = new Phone(code);
     for (const [method, path, body] of [
@@ -33,7 +33,7 @@ describe('the group link', () => {
     expect(headers.get('X-Robots-Tag')).toContain('noindex');
   });
 
-  it("gives the organiser's cookie only for the organiser's code", async () => {
+  it("gives the owner's cookie only for the owner's code", async () => {
     const wrong = await new Phone().raw('GET', '/o/guess');
     expect(wrong.headers.get('Set-Cookie')).toBeNull();
     expect(wrong.headers.get('Location')).toBe('/');
@@ -101,7 +101,7 @@ describe('names and PINs', () => {
 
   it('never sends a PIN, or anything made from one, to a phone', async () => {
     await signedIn('asha', '4821');
-    const text = JSON.stringify(await (await organiser()).trip());
+    const text = JSON.stringify(await (await admin()).trip());
     const row = await env.DB.prepare("SELECT pin_mac FROM people WHERE id = 'asha'").first<{ pin_mac: string }>();
     expect(row!.pin_mac).toMatch(/^[0-9a-f]{64}$/);
     expect(text).not.toContain(row!.pin_mac);
@@ -143,7 +143,7 @@ describe('adding a name', () => {
   it('stops at 20 people', async () => {
     const letters = 'ABCDEFGHIJKLMNOP'.split('');
     const statuses = [];
-    const boss = await organiser();
+    const boss = await admin();
     for (const letter of letters) {
       const extra = new Phone();
       statuses.push((await extra.call('POST', '/api/claim', { name: `Extra ${letter}`, pin: '1234' })).status);

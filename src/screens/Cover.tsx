@@ -1,7 +1,7 @@
 /** The first thing everyone sees: the three cities as a story, and names to tap. */
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
-import type { PersonView, TripState } from '../../shared/api';
+import { isReady, type PersonView, type TripState } from '../../shared/api';
 import { approvedOnly, planFor } from '../../shared/beds';
 import { STOPS, nightsOf } from '../../shared/itinerary';
 import { count, shortDay } from '../../shared/words';
@@ -11,7 +11,15 @@ import { Avatar, AvatarStack, CityPhoto, PinInput, Problem } from '../ui';
 
 type Picked = PersonView | 'new';
 
-export function Cover({ trip, refresh }: { trip: TripState; refresh: () => Promise<void> }) {
+/** What signing in is for, when a special link brought them here. */
+export type Purpose = 'set-up' | 'owner' | 'invite' | null;
+const PURPOSE = {
+  'set-up': "Set up your trip. Pick your name, or add yourself, and you'll be the first admin.",
+  owner: "You opened the owner's link. Sign in as yourself to be an admin.",
+  invite: 'Sign in as yourself to accept your admin link.',
+} as const;
+
+export function Cover({ trip, purpose, refresh }: { trip: TripState; purpose: Purpose; refresh: () => Promise<void> }) {
   const [slide, setSlide] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
   const stop = STOPS[slide]!;
@@ -48,11 +56,17 @@ export function Cover({ trip, refresh }: { trip: TripState; refresh: () => Promi
         </header>
 
         <div className="glass">
-          {picked ? (
-            <Enter key={picked === 'new' ? 'new' : picked.id} picked={picked === 'new' ? picked : (trip.people.find((p) => p.id === picked.id) ?? picked)} back={() => setPicked(null)} refresh={refresh} />
+          {!isReady(trip.people) && !trip.owner ? (
+            <>
+              <h2>This trip isn't ready yet</h2>
+              <p className="glass-text">Whoever is setting it up has to finish first. Try this link again later.</p>
+            </>
+          ) : picked ? (
+            <Enter key={picked === 'new' ? 'new' : picked.id} picked={picked === 'new' ? picked : (trip.people.find((p) => p.id === picked.id) ?? picked)} owner={trip.owner} back={() => setPicked(null)} refresh={refresh} />
           ) : (
             <>
               <h2>Who are you?</h2>
+              {purpose && <p className="glass-text">{PURPOSE[purpose]}</p>}
               <ul className="name-pills">
                 {trip.people.map((p) => (
                   <li key={p.id}>
@@ -79,18 +93,20 @@ export function Cover({ trip, refresh }: { trip: TripState; refresh: () => Promi
   );
 }
 
-function Enter({ picked, back, refresh }: { picked: Picked; back: () => void; refresh: () => Promise<void> }) {
+function Enter({ picked, owner, back, refresh }: { picked: Picked; owner: boolean; back: () => void; refresh: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [code, setCode] = useState('');
   const box = useRef<HTMLInputElement>(null);
   const { saving, problem, clear, save } = useSave(refresh);
-  const resetting = picked !== 'new' && picked.resetting;
-  const returning = picked !== 'new' && picked.claimed && !resetting;
+  /** Whoever has the owner's link may choose a new PIN, so the only admin can't be locked out for good. */
+  const [replacing, setReplacing] = useState(false);
+  const resetting = picked !== 'new' && picked.resetting && !replacing;
+  const returning = picked !== 'new' && picked.claimed && !resetting && !replacing;
   const ready = pin.length === 4 && (picked !== 'new' || name.trim() !== '') && (!resetting || code.trim() !== '');
 
   const enter = async (withPin: string) => {
-    if (await save(() => api.claim(picked === 'new' ? { name } : { personId: picked.id, ...(resetting ? { code } : {}) }, withPin))) return;
+    if (await save(() => api.claim(picked === 'new' ? { name } : { personId: picked.id, ...(resetting ? { code } : {}), ...(replacing ? { replacePin: true } : {}) }, withPin))) return;
     setPin('');
     box.current?.focus();
   };
@@ -116,7 +132,7 @@ function Enter({ picked, back, refresh }: { picked: Picked; back: () => void; re
       )}
       {resetting && (
         <label className="glass-field">
-          <span>Code from the organiser</span>
+          <span>Code from an admin</span>
           <input required maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </label>
       )}
@@ -135,7 +151,15 @@ function Enter({ picked, back, refresh }: { picked: Picked; back: () => void; re
       <button className="button button-light" disabled={!ready || saving}>
         {saving ? 'One moment…' : returning ? 'Open my trip' : "Let's go"}
       </button>
-      {returning && <p className="glass-text">Forgotten it? The organiser can reset it.</p>}
+      {(returning || resetting) && owner ? (
+        <p className="glass-text">
+          <button type="button" className="text-button" onClick={() => { clear(); setPin(''); setReplacing(true); }}>
+            {resetting ? 'No code?' : 'Forgotten it?'} Choose a new PIN
+          </button>
+        </p>
+      ) : (
+        returning && <p className="glass-text">Forgotten it? An admin can reset it.</p>
+      )}
     </form>
   );
 }

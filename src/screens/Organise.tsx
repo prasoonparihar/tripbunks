@@ -1,5 +1,5 @@
-/** Only for the organiser: who to chase, how many beds, what to book. */
-import { Check, Copy, MessageCircle, Minus, Plus, TriangleAlert } from 'lucide-react';
+/** Only for admins: who to chase, how many beds, what to book. */
+import { Check, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { isFinished, type Booking, type PersonView, type StopState, type TripState } from '../../shared/api';
 import { approvedOnly, bedsFor, currentFlight, headcounts, planFor, type Flag, type NightCount } from '../../shared/beds';
@@ -12,7 +12,8 @@ import { count, listOf, longDay, overNights, shortDay } from '../../shared/words
 import { api, groupCode } from '../lib/api';
 import { useSave } from '../lib/hooks';
 import { photo } from '../lib/look';
-import { Avatar, CityChip, Field, Money, Problem, Rupees, Segments } from '../ui';
+import { Avatar, CityChip, Field, Money, Problem, Rupees, Segments, Share } from '../ui';
+import { Admins, Changes } from './Admins';
 import { startCounts } from './Stays';
 
 type Refresh = () => Promise<void>;
@@ -37,7 +38,7 @@ export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh
   return (
     <div className="page organise">
       <h1>Organise</h1>
-      <p className="lead">Only you see this. It updates as people reply.</p>
+      <p className="lead">Only admins see this. It updates as people reply.</p>
       <ul className="tiles">
         <li>
           <strong>
@@ -59,6 +60,8 @@ export function Organise({ trip: everyone, refresh }: { trip: TripState; refresh
           <Chase trip={trip} waiting={waiting} />
           <People trip={trip} refresh={refresh} />
           <Dates trip={trip} refresh={refresh} />
+          <Admins trip={trip} refresh={refresh} />
+          <Changes />
         </div>
         <div>
           {STOPS.map((stop) => (
@@ -106,33 +109,15 @@ function Newcomer({ person, refresh }: { person: PersonView; refresh: Refresh })
 // ---------- Chasing replies ----------
 
 function Chase({ trip, waiting }: { trip: TripState; waiting: PersonView[] }) {
-  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
   const nobodyYet = trip.people.filter((p) => p.claimed && p.id !== trip.me).length === 0;
   const link = `${location.origin}/t/${groupCode()}`;
   const others = waiting.filter((p) => p.id !== trip.me);
   const message = nobodyYet ? inviteMessage(link, trip.replyBy) : reminderMessage(link, trip.replyBy, others.map((p) => p.name));
   if (others.length === 0) return null;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(message);
-      setCopied('yes');
-    } catch {
-      setCopied('failed'); // Some browsers refuse. The text is on screen to copy by hand.
-    }
-  };
   return (
     <section className="card" aria-labelledby="chase-title">
       <h2 id="chase-title">{nobodyYet ? 'Invite everyone' : `Chase ${count(others.length, 'person', 'people')}`}</h2>
-      <blockquote>{message}</blockquote>
-      <div className="button-row">
-        <a className="button" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
-          <MessageCircle size={18} /> WhatsApp
-        </a>
-        <button type="button" className="button button-quiet" onClick={() => void copy()}>
-          {copied === 'yes' ? <Check size={18} /> : <Copy size={18} />} {copied === 'yes' ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      {copied === 'failed' && <p className="hint">Your browser didn't allow that. Select the text above and copy it.</p>}
+      <Share message={message} />
     </section>
   );
 }
@@ -537,7 +522,7 @@ function Person({ person, refresh }: { person: PersonView; refresh: Refresh }) {
               {locked ? 'Locked out: reset PIN' : 'Reset PIN'}
             </button>
           )}
-          {person.sheet === null && (
+          {person.sheet === null && !person.admin && (
             <button type="button" className="text-button" onClick={() => setConfirming('remove')}>
               Remove {person.name}
             </button>

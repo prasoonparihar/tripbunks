@@ -4,7 +4,7 @@ export interface Env {
   ASSETS: Fetcher;
   /** Secret part of the link the group opens. */
   GROUP_CODE: string;
-  /** Secret part of the organiser's own link. */
+  /** Secret part of the site owner's link, which makes someone an admin. */
   ORGANISER_CODE: string;
   /** Signs sign-in cookies and protects PINs. */
   SESSION_SECRET: string;

@@ -1,14 +1,14 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_ENDS } from '../../worker/auth';
-import { PDF, Phone, organiser, reset, signedIn } from './helpers';
+import { PDF, Phone, admin, reset, signedIn } from './helpers';
 
 beforeEach(reset);
 afterEach(() => void vi.useRealTimers());
 
 const HOUR = 60 * 60 * 1000;
 const person = async (phone: Phone, id: string) => (await phone.trip()).people.find((p) => p.id === id)!;
-const resetPin = async (id: string) => (await (await organiser()).call<{ code: string }>('POST', '/api/organise/pin-reset', { personId: id })).body.code;
+const resetPin = async (id: string) => (await (await admin()).call<{ code: string }>('POST', '/api/organise/pin-reset', { personId: id })).body.code;
 const redeem = (phone: Phone, code: string | undefined, pin = '9999') => phone.call('POST', '/api/claim', { personId: 'asha', pin, code });
 const wrongPins = async (phone: Phone, n: number) => {
   let last = await phone.claim('asha', '0000');
@@ -36,7 +36,7 @@ describe('a PIN reset', () => {
     const code = await resetPin('asha');
     expect(code).toMatch(/^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$/);
     const row = await env.DB.prepare("SELECT * FROM people WHERE id = 'asha'").first();
-    const sent = JSON.stringify(await (await organiser()).trip());
+    const sent = JSON.stringify(await (await admin()).trip());
     for (const text of [JSON.stringify(row), sent]) expect(text).not.toContain(code.slice(0, 5));
     expect(sent).not.toContain(String(row!['reset_mac']));
   });
@@ -58,7 +58,7 @@ describe('a PIN reset', () => {
     expect((await new Phone().claim('asha', '9999')).status).toBe(403);
   });
 
-  it('gives up on a code after ten wrong guesses, until the organiser makes another', async () => {
+  it('gives up on a code after ten wrong guesses, until an admin makes another', async () => {
     await signedIn('asha');
     const code = await resetPin('asha');
     await Promise.all(Array.from({ length: 10 }, () => redeem(new Phone(), 'WRONG-WRONG')));
@@ -74,7 +74,7 @@ describe('a PIN reset', () => {
   });
 
   it('is only for names that have a PIN', async () => {
-    expect((await (await organiser()).call('POST', '/api/organise/pin-reset', { personId: 'asha' })).status).toBe(404);
+    expect((await (await admin()).call('POST', '/api/organise/pin-reset', { personId: 'asha' })).status).toBe(404);
     expect((await new Phone().claim('asha')).status).toBe(200);
   });
 });
@@ -95,10 +95,10 @@ describe('lockouts', () => {
     expect((await wrongPins(new Phone(), 5)).body.error).toContain('15 minutes');
   });
 
-  it('are shown to the organiser until the right PIN, and not to friends', async () => {
+  it('are shown to admins until the right PIN, and not to friends', async () => {
     await signedIn('asha', '4821');
     await wrongPins(new Phone(), 5);
-    const boss = await organiser();
+    const boss = await admin();
     expect((await person(boss, 'asha')).private).toMatchObject({ locked: true, lockouts: 1 });
     expect((await person(await signedIn('rohan'), 'asha')).private).toBeNull();
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR });
@@ -110,10 +110,10 @@ describe('lockouts', () => {
 
 describe('sign-in cookies', () => {
   it('stop working on the server at their signed expiry, even if a browser keeps them', async () => {
-    const [asha, boss] = [await signedIn('asha'), await organiser()];
-    expect([(await asha.trip()).me, (await boss.trip()).organiser]).toEqual(['asha', true]);
+    const [asha, boss] = [await signedIn('asha'), await admin()];
+    expect([(await asha.trip()).me, (await boss.trip()).admin]).toEqual(['asha', true]);
     vi.useFakeTimers({ toFake: ['Date'], now: SESSION_ENDS + 1000 });
-    expect([(await asha.trip()).me, (await boss.trip()).organiser]).toEqual([null, false]);
+    expect([(await asha.trip()).me, (await boss.trip()).admin]).toEqual([null, false]);
   });
 
   it('cannot have their expiry changed', async () => {
@@ -126,8 +126,8 @@ describe('sign-in cookies', () => {
     };
     const me = await later(await new Phone().raw('POST', '/api/claim', JSON.stringify({ personId: 'asha', pin: '1234' })), 2);
     const boss = await later(await new Phone().raw('GET', '/o/test-organiser-code'), 0);
-    const trip = (await (await new Phone().raw('GET', '/api/trip', undefined, { Cookie: `${me}; ${boss}` })).json()) as { me: string | null; organiser: boolean };
-    expect([trip.me, trip.organiser]).toEqual([null, false]);
+    const trip = (await (await new Phone().raw('GET', '/api/trip', undefined, { Cookie: `${me}; ${boss}` })).json()) as { me: string | null; owner: boolean };
+    expect([trip.me, trip.owner]).toEqual([null, false]);
   });
 });
 
@@ -139,8 +139,8 @@ describe('someone who adds themselves', () => {
     return { phone, status, id: (await phone.trip()).me! };
   };
 
-  it('gets no booking details until the organiser approves them', async () => {
-    const boss = await organiser();
+  it('gets no booking details until an admin approves them', async () => {
+    const boss = await admin();
     for (const city of ['bangkok', 'pattaya', 'phuket']) await boss.call('PUT', `/api/organise/booking/${city}`, DETAILS);
     const { phone, id } = await newcomer();
     const before = await phone.trip();
@@ -151,11 +151,11 @@ describe('someone who adds themselves', () => {
     expect((await phone.trip()).stops.map((s) => s.booking)).toEqual([DETAILS, DETAILS, DETAILS]);
   });
 
-  it('can only be approved by the organiser', async () => {
+  it('can only be approved by an admin', async () => {
     const { phone, id } = await newcomer();
     for (const other of [phone, new Phone(), await signedIn('rohan')]) expect((await other.call('POST', '/api/organise/approve', { personId: id })).status).toBe(403);
     expect((await person(phone, id)).approved).toBe(false);
-    expect((await (await organiser()).call('POST', '/api/organise/approve', { personId: 'nobody' })).status).toBe(404);
+    expect((await (await admin()).call('POST', '/api/organise/approve', { personId: 'nobody' })).status).toBe(404);
   });
 
   it('can save their own details meanwhile, but not vote or be the one who books', async () => {
@@ -168,7 +168,7 @@ describe('someone who adds themselves', () => {
     await ticket.body?.cancel();
     expect(ticket.status).toBe(201);
     const vote = () => phone.call('PUT', '/api/me/vote', { stayId: 'hkt-1', value: 'love' });
-    const boss = await organiser();
+    const boss = await admin();
     const book = () => boss.call('PUT', '/api/organise/stops/phuket', { bookedBy: id });
     expect([(await vote()).status, (await book()).status]).toEqual([403, 400]);
     await boss.call('POST', '/api/organise/approve', { personId: id });
@@ -178,7 +178,7 @@ describe('someone who adds themselves', () => {
   it('waits with at most four others, even when many arrive at once', async () => {
     const all = await Promise.all(Array.from({ length: 8 }, (_, i) => newcomer(`Extra ${'ABCDEFGH'[i]}`)));
     expect(all.map((n) => n.status).sort()).toEqual([200, 200, 200, 200, 200, 409, 409, 409]);
-    await (await organiser()).call('POST', '/api/organise/approve', { personId: all.find((n) => n.status === 200)!.id });
+    await (await admin()).call('POST', '/api/organise/approve', { personId: all.find((n) => n.status === 200)!.id });
     expect((await newcomer('Zoya')).status).toBe(200);
   });
 });

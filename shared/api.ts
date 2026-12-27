@@ -19,12 +19,14 @@ export interface TicketInfo {
 }
 
 export interface PersonView extends Traveller {
+  /** Everyone can see who the admins are. */
+  admin: boolean;
   /** Someone has picked this name and set a PIN. */
   claimed: boolean;
-  /** Their PIN was reset, so they need the organiser's one-time code to choose a new one. */
+  /** Their PIN was reset, so they need an admin's one-time code to choose a new one. */
   resetting: boolean;
   steps: { flights: boolean; nights: boolean; prefs: boolean };
-  /** Only sent to the person themselves and the organiser. */
+  /** Only sent to the person themselves and to admins. */
   private: { prefs: Prefs | null; tickets: TicketInfo[]; locked: boolean; /** Times in a row that wrong PINs have locked this name. */ lockouts: number } | null;
 }
 
@@ -47,7 +49,7 @@ export interface StopState {
   chosenStayId: string | null;
   /** How many people the booking was made for. Null until it is booked. */
   bookedCount: number | null;
-  /** Only sent to approved people who have signed in, and the organiser. */
+  /** Only sent to approved people who have signed in, and to admins. */
   booking: Booking | null;
 }
 
@@ -60,7 +62,18 @@ export interface TripState {
   bookBy: string;
   rate: Rate;
   me: string | null;
-  organiser: boolean;
+  /** Whether you are an admin on this device. */
+  admin: boolean;
+  /** Whether the owner's link was opened here in the last hour, so you may become an admin. */
+  owner: boolean;
+}
+
+/** One line of what admins changed. */
+export interface Activity {
+  id: number;
+  at: number;
+  who: string;
+  what: string;
 }
 
 export interface FlightBody {
@@ -80,6 +93,9 @@ export interface ApiProblem {
   error: string;
   fields?: Record<string, string>;
 }
+
+/** Until someone is an admin, the group link says the trip isn't ready. A trip people already use stays open. */
+export const isReady = (people: readonly PersonView[]): boolean => people.some((p) => p.admin || p.claimed);
 
 export const isFinished = (p: PersonView): boolean => p.steps.flights && p.steps.nights && p.steps.prefs;
 

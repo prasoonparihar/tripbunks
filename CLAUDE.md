@@ -6,7 +6,7 @@ TypeScript, React, Vite, Cloudflare Workers with D1 (answers) and KV (tickets), 
 
 ## Layout
 - `shared/`: pure rules used by both sides (beds, costs, votes, ticket reading)
-- `worker/`: API, link and PIN checks, ticket storage
+- `worker/`: API, link, PIN and admin checks, ticket storage
 - `migrations/`, `seed/`: tables, then the demo trip
 - `src/screens/`, `src/steps/`: the site
 - `test/`: `unit`, `api`, `e2e`

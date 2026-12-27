@@ -4,7 +4,7 @@ import { CODES } from './codes';
 import { SAMPLES } from './samples';
 
 const GROUP = `/t/${CODES.GROUP_CODE}`;
-const ORGANISER = `/o/${CODES.ORGANISER_CODE}`;
+const OWNER = `/o/${CODES.ORGANISER_CODE}`;
 
 /** A separate phone, with its own cookies. */
 async function phone(browser: Browser, path = GROUP): Promise<Page> {
@@ -25,6 +25,27 @@ async function signIn(page: Page, name: string, pin = '4821'): Promise<void> {
   if (await go.isVisible()) await go.click();
 }
 
+/** Rohan runs the trip in these tests. */
+async function boss(browser: Browser): Promise<Page> {
+  const page = await phone(browser, OWNER);
+  await signIn(page, 'Rohan');
+  await page.getByRole('button', { name: 'Become an admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+  return page;
+}
+
+const SET_UP = 'the creator sets up the trip, becomes the first admin and adds a second';
+
+// So each of the other tests also works on its own.
+test.beforeEach(async ({ request }, info) => {
+  if (info.title === SET_UP) return;
+  const headers = { 'X-Trip-Code': CODES.GROUP_CODE };
+  await request.get(OWNER);
+  const claimed = await request.post('/api/claim', { headers, data: { personId: 'rohan', pin: '4821' } });
+  const became = await request.post('/api/become-admin', { headers });
+  expect([claimed.status(), became.status()]).toEqual([200, 200]);
+});
+
 const next = (page: Page) => page.getByRole('button', { name: 'Looks right' }).click();
 
 async function finish(page: Page, room = 'Happy to share'): Promise<void> {
@@ -39,6 +60,65 @@ async function noFaults(page: Page, where: string): Promise<void> {
   expect(violations.map((v) => `${where}: ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target).join(' and ')}`)).toEqual([]);
 }
 
+test(SET_UP, async ({ browser }) => {
+  const friend = await phone(browser);
+  await friend.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(friend.getByRole('heading', { name: "This trip isn't ready yet" })).toBeVisible();
+  await expect(friend.getByRole('button', { name: 'Asha' })).toHaveCount(0);
+  await noFaults(friend, 'not ready');
+
+  const creator = await phone(browser, OWNER);
+  await creator.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(creator.getByText("you'll be the first admin")).toBeVisible();
+  await noFaults(creator, 'set up');
+  await signIn(creator, 'Rohan');
+  await expect(creator.getByRole('heading', { name: 'Be an admin, Rohan?' })).toBeVisible();
+  await noFaults(creator, 'become an admin');
+  await creator.getByRole('button', { name: 'Become an admin' }).click();
+  await expect(creator.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+  const admins = creator.getByRole('region', { name: 'Admins' });
+  await expect(admins.getByText('Rohan (you)')).toBeVisible();
+  await expect(admins.getByRole('button', { name: 'Stop being an admin' })).toHaveCount(0);
+
+  await friend.reload();
+  await signIn(friend, 'Avi');
+  await expect(friend.getByRole('heading', { name: 'Drop in your tickets' })).toBeVisible();
+  await friend.getByRole('button', { name: 'Later' }).click();
+  await expect(friend.getByRole('link', { name: 'Organise' })).toHaveCount(0);
+  await expect(friend.locator('.group li').filter({ hasText: 'Rohan' })).toContainText('Admin');
+
+  await creator.reload();
+  await admins.getByLabel('Add an admin').selectOption({ label: 'Avi' });
+  await admins.getByRole('button', { name: 'Make a link for Avi' }).click();
+  const message = await admins.locator('blockquote').textContent();
+  await noFaults(creator, 'admin link');
+  // Opened in a tab that already has the trip, so only the part after # changes.
+  await friend.goto(/http\S+/.exec(message!)![0]);
+  await friend.getByRole('button', { name: 'Become an admin' }).click();
+  await expect(friend.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+
+  // The second admin removes the first, who loses access at once.
+  const theirs = friend.getByRole('region', { name: 'Admins' });
+  await theirs.getByRole('button', { name: 'Remove Rohan as an admin' }).click();
+  await theirs.getByRole('button', { name: 'Remove Rohan as an admin' }).click();
+  await expect(theirs.locator('.admins li')).toHaveText([/Avi \(you\)/]);
+  await friend.getByText('What admins changed').click();
+  await expect(friend.getByRole('listitem').filter({ hasText: 'removed Rohan as an admin' })).toBeVisible();
+  await creator.reload();
+  await expect(creator.getByRole('heading', { name: 'Thailand', level: 1 })).toBeVisible();
+  await expect(creator.getByRole('link', { name: 'Organise' })).toHaveCount(0);
+});
+
+test("the owner's link lets an admin who forgot their PIN back in", async ({ browser }) => {
+  const page = await phone(browser, OWNER);
+  await page.getByRole('button', { name: 'Rohan', exact: true }).click();
+  await page.getByRole('button', { name: 'Forgotten it? Choose a new PIN' }).click();
+  await page.getByLabel(/4-digit PIN/).fill('4821');
+  await page.getByRole('button', { name: "Let's go" }).click();
+  await page.getByRole('button', { name: 'Become an admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
+});
+
 test('nothing shows without the link', async ({ browser }) => {
   const page = await phone(browser, '/');
   await expect(page.getByRole('heading', { name: 'You need the group link' })).toBeVisible();
@@ -46,7 +126,7 @@ test('nothing shows without the link', async ({ browser }) => {
 });
 
 test('a ticket with a new date moves the plan, the beds and the cost together', async ({ browser }) => {
-  const watcher = await phone(browser, ORGANISER);
+  const watcher = await boss(browser);
   await expect(watcher.getByRole('heading', { name: 'Organise' })).toBeVisible();
   const phuket = watcher.getByRole('region', { name: 'Phuket' });
   await expect(phuket.getByRole('row', { name: /Sat 16/ })).toContainText('8');
@@ -68,7 +148,7 @@ test('a ticket with a new date moves the plan, the beds and the cost together', 
   await finish(friend);
   await expect(friend.getByRole('heading', { name: "You're in, Noor" })).toBeVisible();
 
-  // The organiser's screen follows.
+  // The admin's screen follows.
   await watcher.reload();
   const bangkok = watcher.getByRole('region', { name: 'Bangkok' });
   await expect(bangkok.getByRole('row', { name: /Wed 13/ }).getByRole('cell').first()).toHaveText('3');
@@ -138,9 +218,9 @@ test('voting, coming back with a PIN, and changing your mind', async ({ browser 
   await expect(second.locator('.day-body')).toContainText('Priya');
 });
 
-test('the organiser books a stay and is warned when numbers change', async ({ browser }) => {
-  const boss = await phone(browser, ORGANISER);
-  const phuket = boss.getByRole('region', { name: 'Phuket' });
+test('an admin books a stay and is warned when numbers change', async ({ browser }) => {
+  const admin = await boss(browser);
+  const phuket = admin.getByRole('region', { name: 'Phuket' });
   await phuket.getByLabel('Staying at').selectOption({ label: 'Marmalade Crab Villa' });
   await phuket.getByLabel('Who books it').selectOption({ label: 'Priya' });
   await phuket.getByRole('button', { name: /Mark as booked for 8/ }).click();
@@ -175,14 +255,14 @@ test('the organiser books a stay and is warned when numbers change', async ({ br
 
   // Two people drop out of Phuket.
   for (const name of ['Vikram', 'Avi']) {
-    await boss.locator('summary').filter({ hasText: name }).click();
-    await boss.getByRole('group', { name: `${name} in Phuket` }).getByRole('radio', { name: 'Not coming' }).check();
+    await admin.locator('summary').filter({ hasText: name }).click();
+    await admin.getByRole('group', { name: `${name} in Phuket` }).getByRole('radio', { name: 'Not coming' }).check();
   }
   await expect(phuket.getByText('You booked for 8, but at most 6 need a bed now.')).toBeVisible();
-  await expect(boss.getByText(/still waiting for/)).toContainText('http://localhost');
+  await expect(admin.getByText(/still waiting for/)).toContainText('http://localhost');
 });
 
-test('someone new waits for approval, and the organiser can remove them', async ({ browser }) => {
+test('someone new waits for approval, and an admin can remove them', async ({ browser }) => {
   const page = await phone(browser);
   await page.getByRole('button', { name: 'Someone else' }).click();
   await page.getByLabel('Your name').fill('Test Person');
@@ -190,19 +270,19 @@ test('someone new waits for approval, and the organiser can remove them', async 
   await page.getByRole('button', { name: "Let's go" }).click();
   await expect(page.getByRole('heading', { name: 'Drop in your tickets' })).toBeVisible();
   await page.getByRole('button', { name: 'Later' }).click();
-  const waiting = page.getByText("The organiser hasn't approved you yet.");
+  const waiting = page.getByText("An admin hasn't approved you yet.");
   await expect(waiting).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await noFaults(page, 'waiting for approval');
 
-  const boss = await phone(browser, ORGANISER);
-  await boss.emulateMedia({ reducedMotion: 'reduce' });
-  const newcomer = boss.getByRole('region', { name: 'Waiting for approval' }).getByRole('group', { name: 'Test Person' });
+  const admin = await boss(browser);
+  await admin.emulateMedia({ reducedMotion: 'reduce' });
+  const newcomer = admin.getByRole('region', { name: 'Waiting for approval' }).getByRole('group', { name: 'Test Person' });
   await expect(newcomer).toBeVisible();
-  await expect(boss.locator('summary').filter({ hasText: 'Test Person' })).toHaveCount(0);
-  await noFaults(boss, 'approval');
+  await expect(admin.locator('summary').filter({ hasText: 'Test Person' })).toHaveCount(0);
+  await noFaults(admin, 'approval');
   await newcomer.getByRole('button', { name: 'Approve' }).click();
-  await boss.locator('summary').filter({ hasText: 'Test Person' }).click();
+  await admin.locator('summary').filter({ hasText: 'Test Person' }).click();
   // They still have steps to do, so opening the page again takes them back to the first one.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Drop in your tickets' })).toBeVisible();
@@ -210,32 +290,32 @@ test('someone new waits for approval, and the organiser can remove them', async 
   await expect(page.getByRole('heading', { name: 'Thailand', level: 1 })).toBeVisible();
   await expect(waiting).toHaveCount(0);
 
-  await boss.getByRole('button', { name: 'Remove Test Person' }).click();
-  await boss.getByRole('button', { name: 'Remove Test Person' }).click();
-  await expect(boss.locator('summary').filter({ hasText: 'Test Person' })).toHaveCount(0);
+  await admin.getByRole('button', { name: 'Remove Test Person' }).click();
+  await admin.getByRole('button', { name: 'Remove Test Person' }).click();
+  await expect(admin.locator('summary').filter({ hasText: 'Test Person' })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
 });
 
-test('a forgotten PIN is reset with a code from the organiser', async ({ browser }) => {
+test('a forgotten PIN is reset with a code from an admin', async ({ browser }) => {
   const page = await phone(browser);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page, 'Maya', '1111');
   await expect(page.getByRole('heading', { name: 'Drop in your tickets' })).toBeVisible();
-  const boss = await phone(browser, ORGANISER);
-  await boss.locator('summary').filter({ hasText: 'Maya' }).click();
-  await boss.getByRole('button', { name: 'Reset PIN' }).click();
-  await boss.getByRole('button', { name: 'Reset PIN' }).click();
-  const code = await boss.getByText('Send Maya this code').locator('strong').textContent();
+  const admin = await boss(browser);
+  await admin.locator('summary').filter({ hasText: 'Maya' }).click();
+  await admin.getByRole('button', { name: 'Reset PIN' }).click();
+  await admin.getByRole('button', { name: 'Reset PIN' }).click();
+  const code = await admin.getByText('Send Maya this code').locator('strong').textContent();
 
   await page.reload();
   await page.getByRole('button', { name: 'Maya', exact: true }).click();
   await noFaults(page, 'new PIN');
-  await page.getByLabel('Code from the organiser').fill('WRONG-WRONG');
+  await page.getByLabel('Code from an admin').fill('WRONG-WRONG');
   await page.getByLabel(/4-digit PIN/).fill('2222');
   await page.getByRole('button', { name: "Let's go" }).click();
   await expect(page.getByRole('alert')).toHaveText('That code is not right. Check it and try again.');
-  await page.getByLabel('Code from the organiser').fill(code!);
+  await page.getByLabel('Code from an admin').fill(code!);
   await page.getByLabel(/4-digit PIN/).fill('2222');
   await page.getByRole('button', { name: "Let's go" }).click();
   await expect(page.getByRole('heading', { name: 'Drop in your tickets' })).toBeVisible();
@@ -271,7 +351,8 @@ test('every screen fits and is accessible', async ({ browser }) => {
       await noFaults(page, `${city} stays at ${size.width}`);
     }
   }
-  await page.goto(ORGANISER);
+  await page.goto(OWNER);
+  await page.getByRole('button', { name: 'Become an admin' }).click();
   await expect(page.getByRole('heading', { name: 'Organise', level: 1 })).toBeVisible();
   await noFaults(page, 'organise');
 });

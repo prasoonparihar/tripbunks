@@ -1,5 +1,6 @@
 /** Building blocks shared by every screen. */
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { Check, Copy, MessageCircle } from 'lucide-react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { PersonView } from '../shared/api';
 import { stopFor } from '../shared/itinerary';
 import { formatBaht, formatRupees, toPaise, toSatang, type Rate } from '../shared/money';
@@ -107,6 +108,33 @@ export function CityPhoto({ city, className, eager = false }: { city: CityId; cl
 }
 
 // ---------- Controls ----------
+
+/** A message ready to send: on WhatsApp, or copied. */
+export function Share({ message }: { message: string }) {
+  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied('yes');
+    } catch {
+      setCopied('failed'); // Some browsers refuse. The text is on screen to copy by hand.
+    }
+  };
+  return (
+    <>
+      <blockquote>{message}</blockquote>
+      <div className="button-row">
+        <a className="button" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
+          <MessageCircle size={18} /> WhatsApp
+        </a>
+        <button type="button" className="button button-quiet" onClick={() => void copy()}>
+          {copied === 'yes' ? <Check size={18} /> : <Copy size={18} />} {copied === 'yes' ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {copied === 'failed' && <p className="hint">Your browser didn't allow that. Select the text above and copy it.</p>}
+    </>
+  );
+}
 
 export interface Option<T extends string> {
   value: T;

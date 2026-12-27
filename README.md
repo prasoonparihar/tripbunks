@@ -20,7 +20,7 @@ Group trip planner is a private website for one group trip: friends confirm thei
 
 **Is it ready to use?** For the sample trip, the features below work today. For any other trip, someone has to edit the code first. The cities, dates and several rules are fixed to Bangkok, Pattaya and Phuket, 13 to 19 October 2027. People, stays and prices come from one file, `seed/trip.json`. See [Limits](#limits). Setup is done by typing commands, so at least one person should be comfortable with that.
 
-**Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. The organiser sees everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
+**Where does our data live, and who can see it?** In the database and file store of the Cloudflare account that you set up. People with the group link see names, travel times, nights and votes. Admins see everything, including tickets. Whoever controls the Cloudflare account can also reach everything. [Links and PINs](#links-and-pins) has the details.
 
 **What does it cost?** The software is free. A small group should fit in Cloudflare's free plan, which includes [100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/limits/), [5 GB of D1 storage](https://developers.cloudflare.com/d1/platform/pricing/) and [1 GB of KV storage](https://developers.cloudflare.com/kv/platform/pricing/). The [self-hosting guide](docs/SELF-HOSTING.md#what-it-costs) lists the other limits, checked on 27 December 2026.
 
@@ -32,17 +32,19 @@ Group trip planner is a private website for one group trip: friends confirm thei
 
 **For everyone on the trip**
 
-- Open the group's link, pick your name (or add yourself for the organiser to approve) and set a 4-digit PIN.
+- Open the group's link, pick your name (or add yourself for an admin to approve) and set a 4-digit PIN.
 - Add a ticket as a PDF or a screenshot. Your browser reads the flight details and fills in the form for you to check. You can also type them.
 - Confirm which cities or nights you are joining. The first answer is worked out from your flights.
-- Say how you like to sleep, and leave a note that only the organiser sees.
+- Say how you like to sleep, and leave a note that only the admins see.
 - See who lands, leaves and sleeps where, day by day.
 - Compare stays by price per person, beds and warnings, then vote "Love it", "Good" or "Not for me".
 - Once a stay is booked, see its address, check-in times, invitation link and your share of the cost.
 - Tick off a short checklist: passport, visa, the flight to Phuket and the Thai arrival card.
 
-**For the organiser**
+**For admins**
 
+- Whoever sets up the trip is the first admin, like the person who starts a WhatsApp group. Add or remove others with a one-time link.
+- See who changed what.
 - See who has not finished, with a message ready to copy or send on WhatsApp.
 - See beds needed per night: confirmed, not sure and no reply yet.
 - Choose a stay, type in real quotes, mark it as booked and add the booking details.
@@ -77,7 +79,7 @@ npm ci
 npm start
 ```
 
-`npm start` makes random link codes for your computer in `.dev.vars` (which Git ignores), sets up a local database with the demo trip, and prints two links: one for the organiser and one for the group. Pick any demo name and choose a PIN. The demo people and stays are made up.
+`npm start` makes random link codes for your computer in `.dev.vars` (which Git ignores), sets up a local database with the demo trip, and prints two links: one for the site's owner and one for the group. Open the owner's link first, pick any demo name, choose a PIN and become the first admin. Until then, the group link says the trip isn't ready. The demo people and stays are made up.
 
 `npm start` builds the pages once. To see page edits straight away, leave it running and start `npm run dev:pages` in a second terminal, then open the group link on port 5198 instead of 5199.
 
@@ -92,20 +94,21 @@ To put it online for your group, follow [docs/SELF-HOSTING.md](docs/SELF-HOSTING
 
 ## Links and PINs
 
-There are no accounts, emails or passwords. There are two secret links and a PIN each.
+There are no accounts, emails or passwords. There are two secret links, a PIN each, and one-time links for admins.
 
 | | How it works | What it allows |
 | --- | --- | --- |
 | **Group link** `/t/<GROUP_CODE>` | The browser remembers the code and sends it with API calls. | See names, travel times, nights, stays and votes. Pick a name. |
-| **Name and PIN** | The first person to pick a name sets its PIN. A signed cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs the organiser's approval before they can vote or see booking details. |
-| **Organiser link** `/o/<ORGANISER_CODE>` | Sets an organiser cookie, then forwards to the group page. | See everyone's details and tickets, and use the Organise tab. |
+| **Name and PIN** | The first person to pick a name sets its PIN. A signed cookie keeps them signed in. | Change your own answers. See booking details, and your own flight numbers, note and tickets. Someone who added their own name needs an admin's approval before they can vote or see booking details. |
+| **Owner's link** `/o/<ORGANISER_CODE>` | For whoever hosts the site. It works for an hour after you open it. | Sign in, then become an admin. If you forgot your PIN, choose a new one. It shows nothing by itself. |
+| **Admin link** | An admin makes it for one named person. It works once, for 48 hours, and only when that person is signed in. | Become an admin on that device: see everyone's details and tickets, and use the Organise tab. |
 
 - Five wrong PINs lock a name for 15 minutes. Further rounds lock it for 1 hour, 6 hours, then 24 hours.
-- To reset a PIN, the organiser gets a one-time code to pass on. It lasts 48 hours. The answers stay.
+- To reset a PIN, an admin gets a one-time code to pass on. It lasts 48 hours. The answers stay.
 - Until a new name is approved, it does not count towards beds, costs or votes.
 - Anyone with the group link can take a name that nobody has claimed yet, so share it only with the group.
 - PINs are stored as a keyed hash, not as typed.
-- When you add a ticket, the original file is uploaded and stored. Only its owner and the organiser can open it through the site. Whoever runs the Cloudflare account can also reach it.
+- When you add a ticket, the original file is uploaded and stored. Only the person who added it and the admins can open it through the site. Whoever runs the Cloudflare account can also reach it.
 
 A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SECURITY.md) before you put real travel details on a site.
 
@@ -118,7 +121,7 @@ A PIN is a light lock between friends, not a full account. Read [SECURITY.md](SE
 - **People and stays come from a file.** Stays can only be added or edited in `seed/trip.json`, not on the site.
 - **Up to 20 people.** People can add themselves until the list reaches 20, with at most 5 waiting for approval. Each person can store 4 tickets of up to 10 MB.
 - **Ticket reading can miss details.** It leaves fields empty when unsure, and the person always checks the result. Screenshots are read in English only.
-- **One organiser role.** Everyone with the organiser link has the same powers.
+- **One kind of admin.** All admins have the same powers. Anyone with the owner's link can become one.
 
 ## Contributing
 

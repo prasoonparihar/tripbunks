@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fileType } from '../../worker/tickets';
-import { PDF, PNG, Phone, organiser, reset, signedIn } from './helpers';
+import { PDF, PNG, Phone, admin, reset, signedIn } from './helpers';
 
 beforeEach(reset);
 
@@ -11,12 +11,12 @@ const add = async (phone: Phone, bytes: Uint8Array) => {
 };
 
 describe('who can open a ticket', () => {
-  it('is only the person who added it and the organiser', async () => {
+  it('is only the person who added it and an admin', async () => {
     const owner = await signedIn('asha');
     const { id } = (await add(owner, PDF)).body;
     const path = `/api/tickets/${id}`;
 
-    for (const allowed of [owner, await organiser()]) {
+    for (const allowed of [owner, await admin()]) {
       const response = await allowed.raw('GET', path);
       expect(response.status).toBe(200);
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(PDF);
@@ -42,7 +42,7 @@ describe('who can open a ticket', () => {
   it('does not list a ticket to anyone else', async () => {
     const { id } = (await add(await signedIn('asha'), PDF)).body;
     expect(JSON.stringify(await (await signedIn('rohan')).trip())).not.toContain(id);
-    expect(JSON.stringify(await (await organiser()).trip())).toContain(id);
+    expect(JSON.stringify(await (await admin()).trip())).toContain(id);
   });
 
   it("does not let someone delete another person's ticket", async () => {

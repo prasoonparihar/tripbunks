@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Phone, organiser, reset, signedIn } from './helpers';
+import { Phone, admin, reset, signedIn } from './helpers';
 
 beforeEach(reset);
 
@@ -10,7 +10,7 @@ const phuket = async (phone: Phone) => (await phone.trip()).stops.find((s) => s.
 
 describe('booking details', () => {
   it('reach people who have signed in, and nobody who only has the group link', async () => {
-    const boss = await organiser();
+    const boss = await admin();
     expect((await save(boss, DETAILS)).status).toBe(200);
     for (const allowed of [boss, await signedIn('rohan')]) expect((await phuket(allowed)).booking).toEqual(DETAILS);
     const text = JSON.stringify(await new Phone().trip());
@@ -18,7 +18,7 @@ describe('booking details', () => {
     for (const secret of [LINK, 'Made Up Road', '10543210', 'Shoes off']) expect(text).not.toContain(secret);
   });
 
-  it('can only be changed by the organiser', async () => {
+  it('can only be changed by an admin', async () => {
     for (const phone of [new Phone(), await signedIn('rohan')]) expect((await save(phone, DETAILS)).status).toBe(403);
   });
 
@@ -32,14 +32,14 @@ describe('booking details', () => {
     ['checkIn', '3pm'],
     ['checkOut', '25:00'],
   ])('refuses %s set to %j', async (field, value) => {
-    const boss = await organiser();
+    const boss = await admin();
     const reply = await save(boss, { ...DETAILS, [field]: value });
     expect([reply.status, Object.keys(reply.body.fields ?? {})]).toEqual([400, [field]]);
     expect((await phuket(boss)).booking!.joinUrl).toBeNull();
   });
 
   it('accepts a map link as the address, and clears what is left empty', async () => {
-    const boss = await organiser();
+    const boss = await admin();
     await save(boss, { ...DETAILS, address: 'https://maps.app.goo.gl/abc' });
     expect((await phuket(boss)).booking!.address).toBe('https://maps.app.goo.gl/abc');
     await save(boss, { address: '  ' });
@@ -49,7 +49,7 @@ describe('booking details', () => {
 
 describe('voting once a city is booked', () => {
   it('closes, and opens again if the booking is undone', async () => {
-    const boss = await organiser();
+    const boss = await admin();
     const rohan = await signedIn('rohan');
     const vote = () => rohan.call('PUT', '/api/me/vote', { stayId: 'hkt-1', value: 'love' });
     await boss.call('PUT', '/api/organise/stops/phuket', { chosenStayId: 'hkt-1', bookedCount: 8 });

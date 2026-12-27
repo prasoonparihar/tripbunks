@@ -25,9 +25,10 @@ It is not for travel agents, public events or solo travel diaries.
 - They add flights by hand or from a ticket, which is read on their own phone.
 - It works out the beds needed each night from everyone's flights and answers.
 - They vote on places to stay.
-- The organiser approves anyone who adds their own name.
+- Whoever sets up the trip is the first admin. Admins add and remove each other with one-time links, and can see who changed what.
+- An admin approves anyone who adds their own name.
 - It splits each night's cost between the people there that night, to the smallest coin.
-- The organiser sees who has not replied, and gets a reminder ready to share on WhatsApp.
+- Admins see who has not replied, and gets a reminder ready to share on WhatsApp.
 
 **Current limit:** the demo route, dates and currencies are written in the code. Using it for a different trip still needs a developer. Fixing that comes early in the roadmap.
 
@@ -52,12 +53,12 @@ If you want a full travel planner with maps and journals, use TREK. This project
 
 ## Roadmap
 
-These are plans, not promises. None of them is built yet, and there are no dates. Each step is meant to ship on its own.
+These are plans, not promises. There are no dates. Only the steps marked done are built. Each step is meant to ship on its own.
 
 ### First: use it for your own trip
 
-1. **Safer setup.** Start with an empty site. Loading the demo again never touches real data.
-2. **Admins.** Whoever sets up the trip becomes the first admin. Any admin can add or remove others.
+1. **Safer setup (partly done).** Start with an empty site. Loading the demo again never touches real data.
+2. **Admins (done).** Whoever sets up the trip becomes the first admin. Any admin can add or remove others.
 3. **Edit the trip on the site.** Name, places, dates and currencies, with no code.
 4. **Add places to stay.** Anyone in the group can paste a link and fill in the details. Prices are what someone saw, not live prices.
 

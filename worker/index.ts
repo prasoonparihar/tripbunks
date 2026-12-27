@@ -1,13 +1,15 @@
 /**
  * The API. Every call needs the group's code, except opening a ticket: that is a plain link, so it goes by the
- * sign-in cookie alone. Changes also need a signed-in person or the organiser.
+ * sign-in cookie alone. Changes also need a signed-in person, or an admin.
  */
 import { currentFlight, planFor } from '../shared/beds';
 import { NIGHTS, nightsOf, stopFor } from '../shared/itinerary';
 import { checkFlight, isDate, isTime, tidyFlightNo, tidyName } from '../shared/trip';
+import { listOf } from '../shared/words';
 import { MAX_NOTE, isWebLink, type ApiProblem, type Booking, type FlightBody, type NightsBody, type Prefs, type TripState } from '../shared/api';
 import type { ArrivalChoice, CityId, Flight, Leg, Need, Traveller, VoteValue } from '../shared/types';
-import { clearPersonCookie, isOrganiser, isSetUp, newResetCode, organiserCookie, personCookie, pinMac, readPerson, resetMac, sameSecret } from './auth';
+import { acceptInvite, becomeAdmin, inviteAdmin, isListed, log, nameOf, recentActivity, removeAdmin } from './admins';
+import { clearPersonCookie, isAdmin, isOwner, isSetUp, newResetCode, ownerCookie, personCookie, pinMac, readPerson, resetMac, sameSecret } from './auth';
 import { CSP } from './csp';
 import { loadTraveller, loadTrip } from './db';
 import type { Env } from './env';
@@ -42,8 +44,8 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
 
 // ---------- Signing in ----------
 
-async function claim(request: Request, env: Env): Promise<Response> {
-  const body = await readJson<{ personId: string; name: string; pin: string; code: string }>(request);
+async function claim(request: Request, env: Env, owner: boolean): Promise<Response> {
+  const body = await readJson<{ personId: string; name: string; pin: string; code: string; replacePin: boolean }>(request);
   const pin = body.pin;
   if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw new Problem(400, 'Choose a 4-digit PIN.', { pin: 'Use 4 digits.' });
 
@@ -56,18 +58,31 @@ async function claim(request: Request, env: Env): Promise<Response> {
        SELECT ?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM people), ?3, 0
        WHERE (SELECT COUNT(*) FROM people) < ?4 AND (SELECT COUNT(*) FROM people WHERE approved = 0) < ?5`,
     )
-      .bind(id, name, await pinMac(env, id, pin), MAX_PEOPLE, MAX_WAITING)
+      .bind(id, name, await pinMac(env, id, pin), MAX_PEOPLE, owner ? MAX_PEOPLE : MAX_WAITING)
       .run();
     if (added.meta.changes !== 1) {
       const taken = await env.DB.prepare('SELECT name FROM people WHERE name = ?').bind(name).first<{ name: string }>();
       if (taken) throw new Problem(409, `${taken.name} is already on the list. Pick that name instead.`);
-      throw new Problem(409, 'No more names can be added right now. Ask the organiser.');
+      throw new Problem(409, 'No more names can be added right now. Ask an admin.');
     }
     return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, 1) });
   }
 
   const id = typeof body.personId === 'string' ? body.personId : refuse();
   const mac = await pinMac(env, id, pin);
+  if (body.replacePin === true) {
+    // The way back in when the only admin forgets their PIN. The owner could reset any PIN as an admin anyway.
+    if (!owner) throw new Problem(403, "Open the owner's link again, then choose a new PIN.");
+    const replaced = await env.DB.prepare(
+      `UPDATE people SET pin_mac = ?, reset_mac = NULL, reset_expires = NULL, reset_fails = 0, pin_fails = 0, locked_until = NULL, lock_level = 0, session_version = session_version + 1
+       WHERE id = ? RETURNING session_version`,
+    )
+      .bind(mac, id)
+      .first<{ session_version: number }>();
+    if (!replaced) throw new Problem(404, 'That name is not on the list any more. Refresh the page.');
+    await log(env, id, "chose a new PIN with the owner's link");
+    return json({ me: id }, 200, { 'Set-Cookie': await personCookie(request, env, id, replaced.session_version) });
+  }
   const first = await env.DB.prepare('UPDATE people SET pin_mac = ? WHERE id = ? AND pin_mac IS NULL AND reset_mac IS NULL RETURNING session_version')
     .bind(mac, id)
     .first<{ session_version: number }>();
@@ -109,12 +124,12 @@ async function claim(request: Request, env: Env): Promise<Response> {
 function lockedOut(wait: number): Problem {
   const minutes = Math.max(1, Math.ceil(wait / MINUTE));
   const [n, unit] = minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour'];
-  return new Problem(423, `Too many wrong PINs. Try again in ${n} ${n === 1 ? unit : `${unit}s`}, or ask the organiser to reset it.`);
+  return new Problem(423, `Too many wrong PINs. Try again in ${n} ${n === 1 ? unit : `${unit}s`}, or ask an admin to reset it.`);
 }
 
 /** Swaps a one-time code for a new PIN. It ignores PIN lockouts, so nobody can keep the owner out by guessing. */
 async function redeemReset(env: Env, id: string, code: string, newPin: string): Promise<number> {
-  if (code.trim() === '') throw new Problem(403, 'This PIN was reset. Refresh the page and enter the code the organiser gave you.', { code: 'Enter the code.' });
+  if (code.trim() === '') throw new Problem(403, 'This PIN was reset. Refresh the page and enter the code an admin gave you.', { code: 'Enter the code.' });
   const attempt = await env.DB.prepare(
     `UPDATE people SET reset_fails = reset_fails + 1
      WHERE id = ?1 AND reset_mac IS NOT NULL AND reset_expires > ?2 AND reset_fails < ?3
@@ -122,7 +137,7 @@ async function redeemReset(env: Env, id: string, code: string, newPin: string): 
   )
     .bind(id, Date.now(), MAX_RESET_TRIES)
     .first<{ reset_mac: string }>();
-  if (!attempt) throw new Problem(403, 'That code no longer works. Ask the organiser for a new one.', { code: 'No longer works.' });
+  if (!attempt) throw new Problem(403, 'That code no longer works. Ask an admin for a new one.', { code: 'No longer works.' });
   if (!(await sameSecret(attempt.reset_mac, await resetMac(env, id, code)))) throw new Problem(403, 'That code is not right. Check it and try again.', { code: 'Wrong code.' });
   // Only one of two people using the same code at once gets through.
   const done = await env.DB.prepare(
@@ -131,7 +146,7 @@ async function redeemReset(env: Env, id: string, code: string, newPin: string): 
   )
     .bind(newPin, id, attempt.reset_mac)
     .first<{ session_version: number }>();
-  if (!done) throw new Problem(403, 'That code no longer works. Ask the organiser for a new one.', { code: 'No longer works.' });
+  if (!done) throw new Problem(403, 'That code no longer works. Ask an admin for a new one.', { code: 'No longer works.' });
   return done.session_version;
 }
 
@@ -247,7 +262,7 @@ async function saveVote(request: Request, env: Env, me: string): Promise<Respons
   }
   const nights = nightsOf(stopFor(stay.city));
   const person = (await loadTraveller(env.DB, me))!;
-  if (!person.approved) throw new Problem(403, 'You can vote once the organiser has approved you.');
+  if (!person.approved) throw new Problem(403, 'You can vote once an admin has approved you.');
   if (!planFor(person).nights.some((n) => n.need !== 'out' && nights.includes(n.night))) {
     throw new Problem(403, `You're not staying in ${stopFor(stay.city).name}, so this one is up to the others.`);
   }
@@ -255,33 +270,46 @@ async function saveVote(request: Request, env: Env, me: string): Promise<Respons
   return json({ ok: true });
 }
 
-// ---------- The organiser ----------
+// ---------- Admins ----------
 
-async function saveStop(request: Request, env: Env, city: string): Promise<Response> {
+async function saveStop(request: Request, env: Env, me: string, city: string): Promise<Response> {
   if (!oneOf(CITIES, city)) refuse();
   const body = await readJson<{ startCount: number; bookedBy: string | null; chosenStayId: string | null; bookedCount: number | null }>(request);
   const count = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_PEOPLE;
   const changes: D1PreparedStatement[] = [];
+  const done: string[] = [];
+  const place = stopFor(city as CityId).name;
   const set = (column: 'start_count' | 'booked_by' | 'chosen_stay_id' | 'booked_count', value: string | number | null) =>
     changes.push(env.DB.prepare(`UPDATE stops SET ${column} = ? WHERE city = ?`).bind(value, city));
 
-  if (body.startCount !== undefined) set('start_count', count(body.startCount) ? body.startCount : refuse());
-  if (body.bookedCount !== undefined) set('booked_count', body.bookedCount === null || count(body.bookedCount) ? body.bookedCount : refuse());
+  if (body.startCount !== undefined) {
+    set('start_count', count(body.startCount) ? body.startCount : refuse());
+    done.push(`planned for ${body.startCount} in ${place}`);
+  }
+  if (body.bookedCount !== undefined) {
+    set('booked_count', body.bookedCount === null || count(body.bookedCount) ? body.bookedCount : refuse());
+    // Choosing another stay clears the count too, and needs no line of its own.
+    if (body.bookedCount !== null) done.push(`marked ${place} as booked for ${body.bookedCount}`);
+    else if (body.chosenStayId === undefined) done.push(`marked ${place} as not booked`);
+  }
   if (body.bookedBy !== undefined) {
-    const known = body.bookedBy === null || (await env.DB.prepare('SELECT 1 FROM people WHERE id = ? AND approved = 1').bind(body.bookedBy).first());
+    const known = body.bookedBy === null ? { name: 'nobody' } : await env.DB.prepare('SELECT name FROM people WHERE id = ? AND approved = 1').bind(body.bookedBy).first<{ name: string }>();
     set('booked_by', known ? body.bookedBy : refuse());
+    done.push(`chose ${known!.name} to book ${place}`);
   }
   if (body.chosenStayId !== undefined) {
-    const known = body.chosenStayId === null || (await env.DB.prepare('SELECT 1 FROM stays WHERE id = ? AND city = ?').bind(body.chosenStayId, city).first());
+    const known = body.chosenStayId === null ? { name: 'no stay' } : await env.DB.prepare('SELECT name FROM stays WHERE id = ? AND city = ?').bind(body.chosenStayId, city).first<{ name: string }>();
     set('chosen_stay_id', known ? body.chosenStayId : refuse());
+    done.push(`chose ${known!.name} for ${place}`);
   }
   if (changes.length === 0) refuse();
   await env.DB.batch(changes);
+  await log(env, me, listOf(done));
   return json({ ok: true });
 }
 
 /** The details people need once a stay is booked. */
-async function saveBooking(request: Request, env: Env, city: string): Promise<Response> {
+async function saveBooking(request: Request, env: Env, me: string, city: string): Promise<Response> {
   if (!oneOf(CITIES, city)) refuse();
   const body = await readJson<Booking>(request);
   const text = (value: unknown, longest: number) => (typeof value === 'string' && value.trim() !== '' ? value.normalize('NFC').trim().slice(0, longest) : null);
@@ -304,11 +332,12 @@ async function saveBooking(request: Request, env: Env, city: string): Promise<Re
   await env.DB.prepare('UPDATE stops SET paid_paise = ?, join_url = ?, address = ?, check_in = ?, check_out = ?, house_note = ? WHERE city = ?')
     .bind(booking.paidPaise, booking.joinUrl, booking.address, booking.checkIn, booking.checkOut, booking.note, city)
     .run();
+  await log(env, me, `changed the booking details for ${stopFor(city as CityId).name}`);
   return json({ ok: true });
 }
 
 /** Takes someone off a city, or puts them back. */
-async function saveGoing(request: Request, env: Env): Promise<Response> {
+async function saveGoing(request: Request, env: Env, me: string): Promise<Response> {
   const body = await readJson<{ personId: string; city: CityId; going: boolean }>(request);
   if (typeof body.personId !== 'string' || !oneOf(CITIES, body.city) || typeof body.going !== 'boolean') refuse();
   const person = await loadTraveller(env.DB, body.personId!);
@@ -326,15 +355,16 @@ async function saveGoing(request: Request, env: Env): Promise<Response> {
     const plan = planFor(without).nights.filter((n) => nights.includes(n.night));
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM nights WHERE person_id = ? AND set_by = 'organiser' AND night IN (${nights.map(() => '?').join(', ')})`).bind(person.id, ...nights),
-      // If they had said "out" themselves, the organiser is overruling that.
+      // If they had said "out" themselves, the admin is overruling that.
       ...plan.filter((n) => n.need === 'out' && n.why === 'answer').map((n) => put(n.night, 'in')),
     ]);
   }
+  await log(env, me, `marked ${person.name} as ${body.going ? 'coming' : 'not coming'} to ${stopFor(body.city!).name}`);
   return json({ ok: true });
 }
 
 /** Clears a PIN and makes the one-time code for choosing the next. The code is only ever shown here. */
-async function resetPin(request: Request, env: Env): Promise<Response> {
+async function resetPin(request: Request, env: Env, me: string): Promise<Response> {
   const { personId } = await readJson<{ personId: string }>(request);
   const id = typeof personId === 'string' ? personId : refuse();
   const code = newResetCode();
@@ -345,55 +375,65 @@ async function resetPin(request: Request, env: Env): Promise<Response> {
     .bind(await resetMac(env, id, code), Date.now() + RESET_LASTS, id)
     .run();
   if (done.meta.changes !== 1) throw new Problem(404, 'That person has no PIN to reset. Refresh the page.');
+  await log(env, me, `reset ${await nameOf(env, id)}'s PIN`);
   return json({ code });
 }
 
-async function approve(request: Request, env: Env): Promise<Response> {
+async function approve(request: Request, env: Env, me: string): Promise<Response> {
   const { personId } = await readJson<{ personId: string }>(request);
-  const done = await env.DB.prepare('UPDATE people SET approved = 1 WHERE id = ?').bind(typeof personId === 'string' ? personId : refuse()).run();
-  if (done.meta.changes !== 1) throw new Problem(404, 'That person is not on the list any more.');
+  const done = await env.DB.prepare('UPDATE people SET approved = 1 WHERE id = ? RETURNING name').bind(typeof personId === 'string' ? personId : refuse()).first<{ name: string }>();
+  if (!done) throw new Problem(404, 'That person is not on the list any more.');
+  await log(env, me, `approved ${done.name}`);
   return json({ ok: true });
 }
 
-async function removePerson(env: Env, id: string): Promise<Response> {
-  const row = await env.DB.prepare('SELECT sheet_land_date FROM people WHERE id = ?').bind(id).first<{ sheet_land_date: string | null }>();
+async function removePerson(env: Env, me: string, id: string): Promise<Response> {
+  const row = await env.DB.prepare('SELECT name, sheet_land_date FROM people WHERE id = ?').bind(id).first<{ name: string; sheet_land_date: string | null }>();
   if (!row) throw new Problem(404, 'That person is not on the list any more.');
   if (row.sheet_land_date) throw new Problem(409, 'They are on the original sheet. Take them off each city instead.');
+  // Otherwise removing a person could leave the trip with no admin.
+  const isAdminToo = new Problem(409, `${row.name} is an admin. Remove them as an admin first.`);
+  if (await isListed(env, id)) throw isAdminToo;
   await removeAllTickets(env, id);
-  await env.DB.prepare('DELETE FROM people WHERE id = ?').bind(id).run();
+  const gone = await env.DB.prepare('DELETE FROM people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM admins WHERE person_id = ?1)').bind(id).run();
+  if (gone.meta.changes < 1) throw isAdminToo;
+  await log(env, me, `removed ${row.name} from the trip`);
   return json({ ok: true });
 }
 
-async function saveQuote(request: Request, env: Env, stayId: string): Promise<Response> {
+async function saveQuote(request: Request, env: Env, me: string, stayId: string): Promise<Response> {
   const { quote } = await readJson<{ quote: number | null }>(request);
   if (quote !== null && !(Number.isSafeInteger(quote) && quote! > 0 && quote! <= 100_000_000)) {
     throw new Problem(400, 'Type the total price in baht, such as 27,315.', { quote: 'Type an amount in baht.' });
   }
-  const done = await env.DB.prepare('UPDATE stays SET quote_satang = ? WHERE id = ?').bind(quote, stayId).run();
-  if (done.meta.changes !== 1) throw new Problem(404, 'That stay is not on the list any more.');
+  const done = await env.DB.prepare('UPDATE stays SET quote_satang = ? WHERE id = ? RETURNING name').bind(quote, stayId).first<{ name: string }>();
+  if (!done) throw new Problem(404, 'That stay is not on the list any more.');
+  await log(env, me, `${quote === null ? 'cleared' : 'typed in'} the quote for ${done.name}`);
   return json({ ok: true });
 }
 
-async function saveDates(request: Request, env: Env): Promise<Response> {
+async function saveDates(request: Request, env: Env, me: string): Promise<Response> {
   const { replyBy, bookBy } = await readJson<{ replyBy: string; bookBy: string }>(request);
   if (!isDate(replyBy ?? '') || !isDate(bookBy ?? '')) throw new Problem(400, 'Pick both dates.');
   if (bookBy! < replyBy!) throw new Problem(400, 'The booking date should be after the reply date.', { bookBy: 'Pick a later date.' });
   const put = (key: string, value: string) => env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, value);
   await env.DB.batch([put('reply_by', replyBy!), put('book_by', bookBy!)]);
+  await log(env, me, 'changed the deadlines');
   return json({ ok: true });
 }
 
 // ---------- Routing ----------
 
-async function readTrip(env: Env, ctx: ExecutionContext, me: string | null, organiser: boolean): Promise<Response> {
-  const { settings, ...trip } = await loadTrip(env.DB, me, organiser);
+async function readTrip(env: Env, ctx: ExecutionContext, me: string | null, admin: boolean, owner: boolean): Promise<Response> {
+  const { settings, ...trip } = await loadTrip(env.DB, me, admin);
   const state: TripState = {
     ...trip,
     replyBy: settings.get('reply_by')!,
     bookBy: settings.get('book_by')!,
     rate: currentRate(env, ctx, settings),
     me,
-    organiser,
+    admin,
+    owner,
   };
   return json(state);
 }
@@ -403,27 +443,45 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, path: stri
   const code = request.headers.get('X-Trip-Code') ?? '';
   const [route, id, extra] = path;
   const method = request.method;
-  const organiser = await isOrganiser(request, env);
 
   // Tickets open in a new tab, which cannot send the header. They check who is asking instead.
-  if (route === 'tickets' && method === 'GET' && id) return openTicket(env, id, await readPerson(request, env), organiser);
+  if (route === 'tickets' && method === 'GET' && id) {
+    const asker = await readPerson(request, env);
+    return openTicket(env, id, asker, await isAdmin(request, env, asker));
+  }
   if (!(await sameSecret(code, env.GROUP_CODE))) throw new Problem(401, 'This page needs the group link. Ask whoever sent it to you.');
 
   const me = await readPerson(request, env);
-  if (route === 'trip' && method === 'GET') return readTrip(env, ctx, me, organiser);
-  if (route === 'claim' && method === 'POST') return claim(request, env);
+  const [admin, owner] = await Promise.all([isAdmin(request, env, me), isOwner(request, env)]);
+  if (route === 'trip' && method === 'GET') return readTrip(env, ctx, me, admin, owner);
+  if (route === 'claim' && method === 'POST') return claim(request, env, owner);
   if (route === 'leave' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': clearPersonCookie(request) });
 
+  if (route === 'become-admin' && method === 'POST') {
+    if (!me) throw new Problem(401, 'Pick your name and enter your PIN first.');
+    if (!id) {
+      if (!owner) throw new Problem(403, "Open the owner's link again. It works for an hour at a time.");
+      return becomeAdmin(request, env, me);
+    }
+    if (id === 'accept') return acceptInvite(request, env, me);
+  }
+
   if (route === 'organise') {
-    if (!organiser) throw new Problem(403, 'Only the organiser can do that.');
-    if (id === 'stops' && extra && method === 'PUT') return saveStop(request, env, extra);
-    if (id === 'booking' && extra && method === 'PUT') return saveBooking(request, env, extra);
-    if (id === 'going' && method === 'PUT') return saveGoing(request, env);
-    if (id === 'pin-reset' && method === 'POST') return resetPin(request, env);
-    if (id === 'approve' && method === 'POST') return approve(request, env);
-    if (id === 'people' && extra && method === 'DELETE') return removePerson(env, extra);
-    if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, extra);
-    if (id === 'dates' && method === 'PUT') return saveDates(request, env);
+    if (!admin || !me) throw new Problem(403, 'Only an admin can do that.');
+    if (id === 'stops' && extra && method === 'PUT') return saveStop(request, env, me, extra);
+    if (id === 'booking' && extra && method === 'PUT') return saveBooking(request, env, me, extra);
+    if (id === 'going' && method === 'PUT') return saveGoing(request, env, me);
+    if (id === 'pin-reset' && method === 'POST') return resetPin(request, env, me);
+    if (id === 'approve' && method === 'POST') return approve(request, env, me);
+    if (id === 'people' && extra && method === 'DELETE') return removePerson(env, me, extra);
+    if (id === 'quote' && extra && method === 'PUT') return saveQuote(request, env, me, extra);
+    if (id === 'dates' && method === 'PUT') return saveDates(request, env, me);
+    if (id === 'activity' && method === 'GET') return json(await recentActivity(env));
+    if (id === 'admins' && method === 'POST' && !extra) return json(await inviteAdmin(request, env, me));
+    if (id === 'admins' && method === 'DELETE' && extra) {
+      await removeAdmin(env, me, extra);
+      return json({ ok: true });
+    }
   }
 
   if (route === 'me' || route === 'tickets') {
@@ -471,7 +529,7 @@ export default {
       if (area === 'o') {
         const known = await sameSecret(path[0] ?? '', env.ORGANISER_CODE);
         const headers = new Headers({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', Location: known ? `/t/${env.GROUP_CODE}#organise` : '/' });
-        if (known) headers.set('Set-Cookie', await organiserCookie(request, env));
+        if (known) headers.set('Set-Cookie', await ownerCookie(request, env));
         return new Response(null, { status: 302, headers });
       }
       return await page(env, url);
