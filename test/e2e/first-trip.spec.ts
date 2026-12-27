@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { CODES } from './codes';
-import { GROUP, OWNER, noFaults, phone } from './helpers';
+import { GROUP, OWNER, noFaults, phone, signIn } from './helpers';
 
 /** Runs on a site with nothing in it, as it is straight after installing. */
 test('an empty site becomes a trip without flights, and a friend joins from the link', async ({ browser }) => {
@@ -109,7 +109,7 @@ test('an empty site becomes a trip without flights, and a friend joins from the 
 });
 
 /** Runs after the test above, on the trip it made. */
-test('an update, a question about a stay, and a shared taxi that gets paid back', async ({ browser }) => {
+test('an update for everyone, and a question about a stay', async ({ browser }) => {
   const maker = await phone(browser, OWNER);
   await maker.emulateMedia({ reducedMotion: 'reduce' });
   await maker.getByRole('button', { name: 'Meera', exact: true }).click();
@@ -168,8 +168,15 @@ test('an update, a question about a stay, and a shared taxi that gets paid back'
   await card.getByRole('button', { name: 'Mark answered' }).click();
   await expect(card.getByText('Answered', { exact: true })).toBeVisible();
   await noFaults(maker, 'an answered question');
+});
 
-  // Zoya pays for a taxi, and Meera pays half of it back.
+/** Runs after the tests above, on the same trip. */
+test('a shared taxi that gets paid back, changed and cancelled', async ({ browser }) => {
+  const [maker, friend] = [await phone(browser, `${GROUP}#trip`), await phone(browser, `${GROUP}#trip`)];
+  for (const [page, name, pin] of [[maker, 'Meera', '4444'], [friend, 'Zoya', '5555']] as const) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page, name, pin);
+  }
   await friend.getByRole('link', { name: 'Money', exact: true }).click();
   await expect(friend.getByRole('heading', { name: 'Nothing to share yet' })).toBeVisible();
   await noFaults(friend, 'no expenses');
