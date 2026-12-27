@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "group-trip-planner",
+  "name": "tripbunks",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
@@ -13,7 +13,7 @@
   },
   // The ids are placeholders. The Deploy to Cloudflare button fills in your own, or you can paste them here.
   "d1_databases": [
-    { "binding": "DB", "database_name": "group-trip-planner", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "tripbunks", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "kv_namespaces": [{ "binding": "TICKETS", "id": "00000000000000000000000000000000" }],
   // The site also needs the secrets in .env.example. Until they are set it answers every request with a 503.

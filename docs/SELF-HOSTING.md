@@ -66,7 +66,7 @@ Run every command below from the project folder.
 ## 2. Create the database and the ticket store (not tested)
 
 ```sh
-npx wrangler d1 create group-trip-planner
+npx wrangler d1 create tripbunks
 npx wrangler kv namespace create TICKETS
 ```
 
@@ -224,7 +224,7 @@ Ticket files expire by themselves. Names, flights, notes and votes do not. This 
 
 ```sh
 npx wrangler delete
-npx wrangler d1 delete group-trip-planner
+npx wrangler d1 delete tripbunks
 npx wrangler kv namespace delete --namespace-id YOUR_KV_NAMESPACE_ID
 ```
 

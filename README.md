@@ -1,6 +1,6 @@
-# Group trip planner
+# TripBunks
 
-Group trip planner is an open-source, self-hosted website for planning a trip with friends or family: friends confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
+TripBunks is an open-source, self-hosted group trip planner. Friends or family confirm their flights and nights, add their tickets and vote on where to stay. It is for the person organising the trip, who wants to know how many beds to book in each city and what each person owes, and who is happy to host a small site on their own Cloudflare account.
 
 <p>
   <img src="docs/images/cover.jpg" width="32%" alt="The opening page, where friends pick their name" />
@@ -22,7 +22,7 @@ Group trip planner is an open-source, self-hosted website for planning a trip wi
 
 **Can an AI assistant set it up for me?** It can do most of the typing. Open a coding agent that can run commands, such as Claude Code, Codex or Cursor, and paste this:
 
-> Set up https://github.com/prasoonparihar/group-trip-planner for my group. Read AGENTS.md first. Try it on my computer, then help me put it online. Ask me before you create, deploy or delete anything.
+> Set up https://github.com/prasoonparihar/tripbunks for my group. Read AGENTS.md first. Try it on my computer, then help me put it online. Ask me before you create, deploy or delete anything.
 
 You still make the Cloudflare account, sign in and set the secret links yourself. We have not tested this from start to finish on a new account yet.
 
@@ -84,8 +84,8 @@ flowchart LR
 You need Node 22.19 or later in the 22 line, or Node 24. You do not need a Cloudflare account to run it locally.
 
 ```sh
-git clone https://github.com/prasoonparihar/group-trip-planner.git
-cd group-trip-planner
+git clone https://github.com/prasoonparihar/tripbunks.git
+cd tripbunks
 npm ci
 npm start
 ```

@@ -1,4 +1,4 @@
-# Group trip planner
+# TripBunks
 A self-hosted website for planning one group trip: friends confirm flights and nights, add tickets and vote on stays. It works out who needs a bed where and what each person owes.
 
 ## Stack

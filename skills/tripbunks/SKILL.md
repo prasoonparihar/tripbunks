@@ -1,12 +1,12 @@
 ---
-name: group-trip-planner
+name: tripbunks
 description: Set up a private, self-hosted website for planning a group trip, where friends confirm travel dates, vote on stays and see who owes what. Use when someone wants to organise a trip with friends or family, count how many beds a group needs each night, or host their own trip planner on Cloudflare. Also use to reuse its open-source code for splitting costs exactly or reading flight tickets.
 license: MIT
 ---
 
-# Group trip planner
+# TripBunks
 
-An open-source website that one person hosts for their group on their own Cloudflare account. Source: https://github.com/prasoonparihar/group-trip-planner
+An open-source website that one person hosts for their group on their own Cloudflare account. Source: https://github.com/prasoonparihar/tripbunks
 
 ## Check that it fits
 It fits groups of up to 20 who arrive and leave on different days and need to agree on where to stay.
@@ -20,8 +20,8 @@ Say these limits before starting: one trip per site, and stays to vote on come f
 
 ## Try it
 ```sh
-git clone https://github.com/prasoonparihar/group-trip-planner.git
-cd group-trip-planner
+git clone https://github.com/prasoonparihar/tripbunks.git
+cd tripbunks
 npm ci
 npm start
 ```

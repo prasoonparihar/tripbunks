@@ -1,9 +1,9 @@
 {
   // The address people use: https://YOUR-SITE.pages.dev
   // It has the same code, database and ticket store as ../wrangler.jsonc. Built by scripts/pages.mjs.
-  "name": "group-trip-planner",
+  "name": "tripbunks",
   "pages_build_output_dir": "../build/pages",
   "compatibility_date": "2026-12-17",
-  "d1_databases": [{ "binding": "DB", "database_name": "group-trip-planner", "database_id": "YOUR_D1_DATABASE_ID" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "tripbunks", "database_id": "YOUR_D1_DATABASE_ID" }],
   "kv_namespaces": [{ "binding": "TICKETS", "id": "YOUR_KV_NAMESPACE_ID" }]
 }
