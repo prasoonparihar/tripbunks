@@ -1,11 +1,11 @@
 /** Who runs the trip, and what they changed. */
 import { useState } from 'react';
-import type { Activity, PersonView, TripState } from '../../shared/api';
-import { adminMessage } from '../../shared/message';
-import { api, groupCode } from '../lib/api';
-import { when } from '../lib/clock';
-import { useSave } from '../lib/hooks';
-import { Avatar, Field, Problem, Share } from '../ui';
+import type { Activity, PersonView, TripState } from '../../../shared/api';
+import { adminMessage } from '../../../shared/message';
+import { api, groupCode } from '../../lib/api';
+import { when } from '../../lib/clock';
+import { useSave } from '../../lib/hooks';
+import { Avatar, Field, Problem, Share } from '../../ui';
 
 type Refresh = () => Promise<void>;
 

@@ -2,15 +2,15 @@
 import { Trash2, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { TripState } from '../../shared/api';
-import { stopFor } from '../../shared/itinerary';
-import { formatMoney } from '../../shared/money';
-import { EMPTY_STAY, buildStay, linkKey, nameInLink, nightsIn, pricedFor, sameLink, toStayInput, type StayInput } from '../../shared/stay';
-import type { CityId } from '../../shared/types';
-import { count, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { Field, Problem } from '../ui';
+import type { TripState } from '../../../shared/api';
+import { stopFor } from '../../../shared/itinerary';
+import { formatMoney } from '../../../shared/money';
+import { EMPTY_STAY, buildStay, linkKey, nameInLink, nightsIn, pricedFor, sameLink, toStayInput, type StayInput } from '../../../shared/stay';
+import type { CityId } from '../../../shared/types';
+import { count, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { Field, Problem } from '../../ui';
 
 export function EditStay({ trip, city: startCity, stayId, refresh, onClose }: {
   trip: TripState;

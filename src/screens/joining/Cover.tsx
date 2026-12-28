@@ -1,13 +1,13 @@
 /** The first thing everyone sees: the places as a story, and names to tap. */
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
-import { isReady, type JoinAs, type PersonView, type TripState } from '../../shared/api';
-import { approvedOnly, planFor } from '../../shared/beds';
-import { firstDay, nightsOf, type Stop } from '../../shared/itinerary';
-import { count, longDay, monthOf, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { Avatar, AvatarStack, CityPhoto, PinInput, Problem } from '../ui';
+import { isReady, type JoinAs, type PersonView, type TripState } from '../../../shared/api';
+import { approvedOnly, planFor } from '../../../shared/beds';
+import { firstDay, nightsOf, type Stop } from '../../../shared/itinerary';
+import { count, longDay, monthOf, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { Avatar, AvatarStack, CityPhoto, PinInput, Problem } from '../../ui';
 
 type Picked = PersonView | 'new';
 

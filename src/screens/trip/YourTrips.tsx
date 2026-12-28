@@ -1,12 +1,12 @@
 /** Every trip this phone can open, and starting another one. */
 import { ArrowRight, Copy, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { TripCard } from '../../shared/api';
-import { dateRange, longDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { photo } from '../lib/look';
-import { Problem } from '../ui';
+import type { TripCard } from '../../../shared/api';
+import { dateRange, longDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { photo } from '../../lib/look';
+import { Problem } from '../../ui';
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 

@@ -8,7 +8,9 @@ TypeScript, React, Vite, Cloudflare Workers with D1 (answers) and KV (tickets), 
 - `shared/`: pure rules used by both sides (beds, costs, votes, ticket reading)
 - `worker/`: API, link, PIN and admin checks, ticket storage
 - `migrations/`, `seed/`: tables, then the demo trip
-- `src/screens/`, `src/steps/`: the site
+- `src/screens/`: the site, one folder for each part (`joining`, `trip`, `stays`, `money`, `organise`)
+- `src/lib/`: what the screens share, such as API calls and form logic
+- `scripts/`: start, deploy helpers, update and screenshots
 - `test/`: `unit`, `api`, `e2e`
 
 ## Rules

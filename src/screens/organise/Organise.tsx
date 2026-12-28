@@ -1,24 +1,24 @@
 /** Only for admins: who to chase, how many beds, what to book. */
 import { Check, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { isFinished, type Booking, type PersonView, type StopState, type TripState } from '../../shared/api';
-import { approvedOnly, bedsFor, currentFlight, headcounts, landsIn, planFor, type NightCount } from '../../shared/beds';
-import { firstDay, lastDay, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
-import { inviteMessage, reminderMessage } from '../../shared/message';
-import { formatMoney, parseAmount, plainAmount, splitStay } from '../../shared/money';
-import { countVotes, nightlyCosts, sharePaid, stayWarnings } from '../../shared/trip';
-import type { Leg, Sharing } from '../../shared/types';
-import { capital, travelWords } from '../../shared/travelWords';
-import { count, dateRange, listOf, longDay, overNights, shortDay } from '../../shared/words';
-import { api, groupCode } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { photo } from '../lib/look';
-import { Avatar, CityChip, Field, Money, Problem, Paid, Segments, Share, tone, usePlan } from '../ui';
+import { isFinished, type Booking, type PersonView, type StopState, type TripState } from '../../../shared/api';
+import { approvedOnly, bedsFor, currentFlight, headcounts, landsIn, planFor, type NightCount } from '../../../shared/beds';
+import { firstDay, lastDay, nightsOf, stopFor, type Stop, type TripPlan } from '../../../shared/itinerary';
+import { inviteMessage, reminderMessage } from '../../../shared/message';
+import { formatMoney, parseAmount, plainAmount, splitStay } from '../../../shared/money';
+import { countVotes, nightlyCosts, sharePaid, stayWarnings } from '../../../shared/trip';
+import type { Leg, Sharing } from '../../../shared/types';
+import { capital, travelWords } from '../../../shared/travelWords';
+import { count, dateRange, listOf, longDay, overNights, shortDay } from '../../../shared/words';
+import { api, groupCode } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { photo } from '../../lib/look';
+import { Avatar, CityChip, Field, Money, Problem, Paid, Segments, Share, tone, usePlan } from '../../ui';
 import { Admins, Changes } from './Admins';
 import { FinishTrip, GroupLink } from './FinishTrip';
-import type { Step } from './Flow';
-import { startCounts } from './Stays';
-import { GroupChat, PostUpdate } from './Updates';
+import type { Step } from '../joining/Flow';
+import { startCounts } from '../stays/Stays';
+import { GroupChat, PostUpdate } from '../trip/Updates';
 
 type Refresh = () => Promise<void>;
 

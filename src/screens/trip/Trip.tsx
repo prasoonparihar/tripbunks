@@ -1,20 +1,20 @@
 /** Home: the countdown, what to do next, your own trip and the checklist. */
 import { ArrowRight, Check, Heart, Layers, Pencil, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { isFinished, type PersonView, type Prefs, type TripState } from '../../shared/api';
-import { approvedOnly, currentFlight, planFor } from '../../shared/beds';
-import { addDays, firstDay, hasFlights, lastDay, stopFor, ticketsDeletedOn, type TripPlan } from '../../shared/itinerary';
-import { openVotes } from '../../shared/trip';
-import type { CityId, Flight } from '../../shared/types';
-import { capital, travelWords } from '../../shared/travelWords';
-import { count, countdown, dateRange, listOf, longDay, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { today } from '../lib/clock';
-import { CREDITS } from '../lib/credits';
-import { useSave } from '../lib/hooks';
-import { photo, stayPhoto, travelIcons } from '../lib/look';
-import { Avatar, AvatarStack, CityPhoto, Field, Problem, tone } from '../ui';
-import { STEPS, stepNames, type Step } from './Flow';
+import { isFinished, type PersonView, type Prefs, type TripState } from '../../../shared/api';
+import { approvedOnly, currentFlight, planFor } from '../../../shared/beds';
+import { addDays, firstDay, hasFlights, lastDay, stopFor, ticketsDeletedOn, type TripPlan } from '../../../shared/itinerary';
+import { openVotes } from '../../../shared/trip';
+import type { CityId, Flight } from '../../../shared/types';
+import { capital, travelWords } from '../../../shared/travelWords';
+import { count, countdown, dateRange, listOf, longDay, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { today } from '../../lib/clock';
+import { CREDITS } from '../../lib/credits';
+import { useSave } from '../../lib/hooks';
+import { photo, stayPhoto, travelIcons } from '../../lib/look';
+import { Avatar, AvatarStack, CityPhoto, Field, Problem, tone } from '../../ui';
+import { STEPS, stepNames, type Step } from '../joining/Flow';
 import { Updates } from './Updates';
 
 export function Trip({ trip, me, refresh, onEdit, onTrips }: { trip: TripState; me: PersonView; refresh: () => Promise<void>; onEdit: (step: Step) => void; onTrips: () => void }) {

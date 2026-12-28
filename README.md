@@ -117,6 +117,27 @@ npm start
 
 To put it online for your group, follow [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
 
+## What is where
+
+```text
+src/            The site (React)
+  screens/      One folder for each part: joining, trip, stays, money, organise
+  lib/          What the screens share: API calls, form logic, ticket reading
+worker/         The API on Cloudflare: access checks, saving, ticket files
+shared/         The rules both sides use: beds, costs, votes, expenses
+migrations/     Database tables, in order. Released files never change
+seed/           The made-up demo trip
+public/         Photos and other files served as they are
+test/           unit, api and e2e (browser) tests
+scripts/        Start, deploy, update and screenshot helpers
+examples/       Small programs that reuse parts of shared/
+docs/           Hosting guide, architecture, reuse guide and product notes
+skills/         Instructions for AI coding assistants
+pages/          Settings for Cloudflare Pages, only if you use that
+```
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#where-to-change-what) says which file to open for each kind of change.
+
 ## Links and PINs
 
 There are no accounts, emails or passwords. There is a secret link for each trip, a PIN each, a setup password for whoever hosts the site, and one-time links for admins.

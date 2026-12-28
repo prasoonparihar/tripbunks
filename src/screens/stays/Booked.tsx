@@ -1,14 +1,14 @@
 /** Everything someone needs about a stay once it is booked: joining, paying, getting there and getting home. */
 import { ExternalLink, KeyRound, LogOut, MapPin, Navigation, Phone, PlaneTakeoff, Wallet } from 'lucide-react';
-import { isWebLink, type PersonView, type StopState, type TripState } from '../../shared/api';
-import { currentFlight, planFor } from '../../shared/beds';
-import { nightsOf, type Stop } from '../../shared/itinerary';
-import { leaveBy, sharePaid } from '../../shared/trip';
-import type { Stay } from '../../shared/types';
-import { count, shortDay } from '../../shared/words';
-import { GUIDES, mapRoute, mapSearch } from '../lib/guide';
-import { stayPhoto } from '../lib/look';
-import { Money, Paid } from '../ui';
+import { isWebLink, type PersonView, type StopState, type TripState } from '../../../shared/api';
+import { currentFlight, planFor } from '../../../shared/beds';
+import { nightsOf, type Stop } from '../../../shared/itinerary';
+import { leaveBy, sharePaid } from '../../../shared/trip';
+import type { Stay } from '../../../shared/types';
+import { count, shortDay } from '../../../shared/words';
+import { GUIDES, mapRoute, mapSearch } from '../../lib/guide';
+import { stayPhoto } from '../../lib/look';
+import { Money, Paid } from '../../ui';
 import { Comments } from './Comments';
 
 export function Booked({ stay, stop, state, beds, me, trip, refresh }: { stay: Stay; stop: Stop; state: StopState; beds: number[]; me: PersonView; trip: TripState; refresh: () => Promise<void> }) {

@@ -1,9 +1,9 @@
 /** For admins: the group link, and what to do with a trip once it is over. */
 import { useState, type FormEvent } from 'react';
-import type { TripState } from '../../shared/api';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { Field, Problem, Share } from '../ui';
+import type { TripState } from '../../../shared/api';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { Field, Problem, Share } from '../../ui';
 
 type Refresh = () => Promise<void>;
 

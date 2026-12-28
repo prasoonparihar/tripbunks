@@ -366,14 +366,14 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | The demo's people, starting plan, stays and prices | `seed/trip.json` |
 | A trip's name, places, dates, currencies and checklist | Nowhere in the code: open Organise, then "Edit the trip" |
 | The demo trip's plan | `shared/demo.ts` |
-| What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/TripForm.tsx`, `public/photos/`, credits in `src/lib/credits.ts` |
-| What the stay form allows, limits, and how links are tidied and compared | `shared/stay.ts`, `src/screens/EditStay.tsx`, `worker/stays.ts` |
+| What the trip form allows, and the photos to pick from | `shared/plan.ts`, `src/screens/organise/TripForm.tsx`, `public/photos/`, credits in `src/lib/credits.ts` |
+| What the stay form allows, limits, and how links are tidied and compared | `shared/stay.ts`, `src/screens/stays/EditStay.tsx`, `worker/stays.ts` |
 | "Flights" or plain "travel" wording | `shared/travelWords.ts` |
-| Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/steps/Cities.tsx` |
+| Bed rules, and the question for a first night away from the airport | `shared/beds.ts`, wording in `shared/reasons.ts` and `src/screens/joining/Cities.tsx` |
 | How the ticket reader finds dates and flights | `shared/ticket.ts`, `findDates` and `tidy` in `shared/ticketMarks.ts` |
 | Cost splitting and rounding | `shared/money.ts`, `sharePaid` in `shared/trip.ts` |
-| Expenses: checks, splitting, balances and settling up | `shared/ledger.ts`, `src/screens/Money.tsx`, `src/lib/expenseForm.ts`, `worker/money.ts` |
-| Updates and comments: limits, who may do what, how they look | `shared/talk.ts`, `worker/talk.ts`, `src/screens/Updates.tsx`, `src/screens/Comments.tsx` |
+| Expenses: checks, splitting, balances and settling up | `shared/ledger.ts`, `src/screens/money/Money.tsx`, `src/lib/expenseForm.ts`, `worker/money.ts` |
+| Updates and comments: limits, who may do what, how they look | `shared/talk.ts`, `worker/talk.ts`, `src/screens/trip/Updates.tsx`, `src/screens/stays/Comments.tsx` |
 | Budget warning wording, vote order | `shared/trip.ts` |
 | Currencies and exchange rate | `shared/money.ts`, `worker/rate.ts`, the `_minor` columns |
 | How long phones stay signed in | `PHONE_LASTS` in `worker/phones.ts` |
@@ -383,8 +383,8 @@ Errors are JSON: `{ "error": "…", "fields": { … } }`. `fields` is there when
 | Shortest allowed codes and secret | `MIN_LENGTH` in `worker/auth.ts` |
 | Title before the trip loads | `index.html` |
 | Invitation, reminder, update and question messages, and the ready-made updates | `shared/message.ts` |
-| Transfers, prices, places nearby, when to leave for the flight home | `src/lib/guide.ts`, `src/screens/Booked.tsx` |
-| How the checklist looks and saves | `Checklist` in `src/screens/Trip.tsx`, `savePrefs` in `worker/index.ts`, the `ticks` table |
+| Transfers, prices, places nearby, when to leave for the flight home | `src/lib/guide.ts`, `src/screens/stays/Booked.tsx` |
+| How the checklist looks and saves | `Checklist` in `src/screens/trip/Trip.tsx`, `savePrefs` in `worker/index.ts`, the `ticks` table |
 | Security headers | `worker/csp.ts`, `page` in `worker/index.ts`, `public/_headers` |
 
 ## Design decisions

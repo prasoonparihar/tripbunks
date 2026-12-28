@@ -1,4 +1,4 @@
-// Takes pictures of the local site for review: node test/shots.mjs <folder> <name> [options as JSON]
+// Takes pictures of the local site for review: node scripts/shots.mjs <folder> <name> [options as JSON]
 import { readFileSync } from 'node:fs';
 import { chromium, webkit } from '@playwright/test';
 

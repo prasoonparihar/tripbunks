@@ -1,12 +1,12 @@
 /** The site owner's page, at /#site: every trip's link, the version, backups and restoring one. */
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { MAX_BACKUP_BYTES } from '../../shared/backup';
-import type { SiteState } from '../../shared/api';
-import { version } from '../../package.json';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { Field, Problem } from '../ui';
+import { MAX_BACKUP_BYTES } from '../../../shared/backup';
+import type { SiteState } from '../../../shared/api';
+import { version } from '../../../package.json';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { Field, Problem } from '../../ui';
 
 const RELEASES = 'https://github.com/prasoonparihar/tripbunks/releases';
 const nothingToRefresh = async () => {};

@@ -1,13 +1,13 @@
 /** The moment someone finishes. */
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import type { PersonView, TripState } from '../../shared/api';
-import { isFinished } from '../../shared/api';
-import { approvedOnly } from '../../shared/beds';
-import { openVotes } from '../../shared/trip';
-import { TINTS } from '../lib/look';
-import { useCalm } from '../lib/hooks';
-import { Avatar, CityPhoto } from '../ui';
+import type { PersonView, TripState } from '../../../shared/api';
+import { isFinished } from '../../../shared/api';
+import { approvedOnly } from '../../../shared/beds';
+import { openVotes } from '../../../shared/trip';
+import { TINTS } from '../../lib/look';
+import { useCalm } from '../../lib/hooks';
+import { Avatar, CityPhoto } from '../../ui';
 
 export function Done({ me, trip, onClose }: { me: PersonView; trip: TripState; onClose: (tab: 'stays' | 'trip') => void }) {
   const group = approvedOnly(trip.people);

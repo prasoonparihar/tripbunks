@@ -1,8 +1,8 @@
 /** The last step of the owner's link and of a one-time admin link. Nothing happens until the button is pressed. */
-import type { PersonView } from '../../shared/api';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { CityPhoto, Problem } from '../ui';
+import type { PersonView } from '../../../shared/api';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { CityPhoto, Problem } from '../../ui';
 
 export function BecomeAdmin({ picture, me, invite, refresh, onClose }: { picture: string; me: PersonView; invite: string | null; refresh: () => Promise<void>; onClose: (next: 'organise' | 'trip') => void }) {
   const { saving, problem, save } = useSave(refresh);
