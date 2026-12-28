@@ -1,15 +1,15 @@
 /** One question per screen: journeys, places, room. Used the first time, and again for changes. */
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { isFinished, type PersonView } from '../../shared/api';
-import { TOGETHER_ITEM, type TripPlan } from '../../shared/itinerary';
-import { travelWords } from '../../shared/travelWords';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { CityPhoto, usePlan } from '../ui';
-import { Cities } from '../steps/Cities';
-import { Flights } from '../steps/Flights';
-import { Room } from '../steps/Room';
+import { isFinished, type PersonView } from '../../../shared/api';
+import { TOGETHER_ITEM, type TripPlan } from '../../../shared/itinerary';
+import { travelWords } from '../../../shared/travelWords';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { CityPhoto, usePlan } from '../../ui';
+import { Cities } from './Cities';
+import { Flights } from './Flights';
+import { Room } from './Room';
 
 export const STEPS = ['flights', 'nights', 'prefs'] as const;
 export type Step = (typeof STEPS)[number];

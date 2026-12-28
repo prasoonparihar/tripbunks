@@ -1,14 +1,14 @@
 /** A calendar of people: one row each, one column a day, coloured by city. Tap a day for the details. */
 import { useState } from 'react';
-import type { PersonView, TripState } from '../../shared/api';
-import { approvedOnly, currentFlight, planFor } from '../../shared/beds';
-import { daysOf, nightsOf, stopFor, type Stop, type TripPlan } from '../../shared/itinerary';
-import type { CityId } from '../../shared/types';
-import { whosWhere, type DayView, type Movement } from '../../shared/trip';
-import { travelWords } from '../../shared/travelWords';
-import { count, dayNumber, longDay, weekday } from '../../shared/words';
-import { photo, travelIcons } from '../lib/look';
-import { Avatar, tone } from '../ui';
+import type { PersonView, TripState } from '../../../shared/api';
+import { approvedOnly, currentFlight, planFor } from '../../../shared/beds';
+import { daysOf, nightsOf, stopFor, type Stop, type TripPlan } from '../../../shared/itinerary';
+import type { CityId } from '../../../shared/types';
+import { whosWhere, type DayView, type Movement } from '../../../shared/trip';
+import { travelWords } from '../../../shared/travelWords';
+import { count, dayNumber, longDay, weekday } from '../../../shared/words';
+import { photo, travelIcons } from '../../lib/look';
+import { Avatar, tone } from '../../ui';
 
 interface Bar {
   city: CityId;

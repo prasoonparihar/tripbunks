@@ -1,13 +1,13 @@
 /** News from the admins: what everyone reads on the Trip tab, and where admins write it. */
 import { Megaphone, MessageCircle, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { TripState } from '../../shared/api';
-import { drafts, updateMessage } from '../../shared/message';
-import { MAX_TEXT, tidyText, type Update } from '../../shared/talk';
-import { api, groupCode } from '../lib/api';
-import { today, when } from '../lib/clock';
-import { useSave } from '../lib/hooks';
-import { Field, Problem, Share } from '../ui';
+import type { TripState } from '../../../shared/api';
+import { drafts, updateMessage } from '../../../shared/message';
+import { MAX_TEXT, tidyText, type Update } from '../../../shared/talk';
+import { api, groupCode } from '../../lib/api';
+import { today, when } from '../../lib/clock';
+import { useSave } from '../../lib/hooks';
+import { Field, Problem, Share } from '../../ui';
 
 type Refresh = () => Promise<void>;
 

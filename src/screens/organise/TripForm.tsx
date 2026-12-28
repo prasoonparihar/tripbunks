@@ -1,13 +1,13 @@
 /** The boxes that describe a trip. Used to make one and to change one, so it must not need a trip to exist yet. */
 import { ArrowUp, Minus, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { addDays } from '../../shared/itinerary';
-import { CURRENCIES } from '../../shared/money';
-import { EMPTY_PLACE, MAX_CHECKLIST, MAX_NIGHTS, MAX_PLACES, PICTURES, movePlaceUp, nextPicture, removePlace, type PlaceInput, type PlanInput, type TogetherInput } from '../../shared/plan';
-import { isDate } from '../../shared/trip';
-import { count, longDay } from '../../shared/words';
-import { photo } from '../lib/look';
-import { Field } from '../ui';
+import { addDays } from '../../../shared/itinerary';
+import { CURRENCIES } from '../../../shared/money';
+import { EMPTY_PLACE, MAX_CHECKLIST, MAX_NIGHTS, MAX_PLACES, PICTURES, movePlaceUp, nextPicture, removePlace, type PlaceInput, type PlanInput, type TogetherInput } from '../../../shared/plan';
+import { isDate } from '../../../shared/trip';
+import { count, longDay } from '../../../shared/words';
+import { photo } from '../../lib/look';
+import { Field } from '../../ui';
 
 interface Props {
   input: PlanInput;

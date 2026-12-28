@@ -1,12 +1,12 @@
 import { BedDouble, BedSingle, KeyRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { MAX_NOTE } from '../../shared/api';
-import { TOGETHER_ITEM } from '../../shared/itinerary';
-import type { Sharing } from '../../shared/types';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { FlowFoot, type StepProps } from '../screens/Flow';
-import { Problem } from '../ui';
+import { MAX_NOTE } from '../../../shared/api';
+import { TOGETHER_ITEM } from '../../../shared/itinerary';
+import type { Sharing } from '../../../shared/types';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { FlowFoot, type StepProps } from './Flow';
+import { Problem } from '../../ui';
 
 const OPTIONS = [
   { value: 'double', label: 'Happy to share', hint: 'Two to a double bed', Icon: BedDouble },

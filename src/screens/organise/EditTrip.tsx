@@ -2,15 +2,15 @@
 import { TriangleAlert, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { TripState } from '../../shared/api';
-import { approvedOnly } from '../../shared/beds';
-import type { TripPlan } from '../../shared/itinerary';
-import { EMPTY_PLAN, buildPlan, mustCheckAgain, toInput, type Built, type PlanInput } from '../../shared/plan';
-import { tidyName } from '../../shared/trip';
-import { listOf, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { Field, Problem } from '../ui';
+import type { TripState } from '../../../shared/api';
+import { approvedOnly } from '../../../shared/beds';
+import type { TripPlan } from '../../../shared/itinerary';
+import { EMPTY_PLAN, buildPlan, mustCheckAgain, toInput, type Built, type PlanInput } from '../../../shared/plan';
+import { tidyName } from '../../../shared/trip';
+import { listOf, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { Field, Problem } from '../../ui';
 import { TripForm } from './TripForm';
 
 type Refresh = () => Promise<void>;

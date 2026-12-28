@@ -2,17 +2,17 @@
 import { ArrowRight, BedDouble, Check, Download, Plus, Receipt } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import type { PersonView, TripState } from '../../shared/api';
-import { approvedOnly } from '../../shared/beds';
-import { stopFor } from '../../shared/itinerary';
-import { MAX_WHAT, balances, bookingCosts, buildExpense, ledgerCsv, settleUp, type BookingCost, type Expense, type MoneyState, type Payment, type Split, type Transfer } from '../../shared/ledger';
-import { CURRENCIES, exactMoney, parseAmount, plainAmount } from '../../shared/money';
-import { longDay } from '../../shared/words';
-import { CallError, api } from '../lib/api';
-import { today, when } from '../lib/clock';
-import { cellsOf, emptyCells, splitAs, toInput, withCost, type ExpenseCells } from '../lib/expenseForm';
-import { useSave } from '../lib/hooks';
-import { Avatar, Field, Problem, Segments } from '../ui';
+import type { PersonView, TripState } from '../../../shared/api';
+import { approvedOnly } from '../../../shared/beds';
+import { stopFor } from '../../../shared/itinerary';
+import { MAX_WHAT, balances, bookingCosts, buildExpense, ledgerCsv, settleUp, type BookingCost, type Expense, type MoneyState, type Payment, type Split, type Transfer } from '../../../shared/ledger';
+import { CURRENCIES, exactMoney, parseAmount, plainAmount } from '../../../shared/money';
+import { longDay } from '../../../shared/words';
+import { CallError, api } from '../../lib/api';
+import { today, when } from '../../lib/clock';
+import { cellsOf, emptyCells, splitAs, toInput, withCost, type ExpenseCells } from '../../lib/expenseForm';
+import { useSave } from '../../lib/hooks';
+import { Avatar, Field, Problem, Segments } from '../../ui';
 
 type Refresh = () => Promise<void>;
 type Save = (action: () => Promise<unknown>) => Promise<boolean>;

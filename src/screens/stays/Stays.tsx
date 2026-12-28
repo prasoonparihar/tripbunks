@@ -1,19 +1,19 @@
 /** One city at a time: photos, the price each, and a one-tap vote. */
 import { BedDouble, BedSingle, Check, ExternalLink, EyeOff, Heart, Pencil, Plus, ThumbsDown, ThumbsUp, TriangleAlert, Users } from 'lucide-react';
 import { useState } from 'react';
-import type { PersonView, StopState, TripState } from '../../shared/api';
-import { bedsFor, headcounts, planFor } from '../../shared/beds';
-import { MAX_STAYS, mayEdit } from '../../shared/stay';
-import { nightsOf, stopFor, type TripPlan } from '../../shared/itinerary';
-import type { CityId, Stay, VoteValue } from '../../shared/types';
-import { unreadStays } from '../../shared/talk';
-import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../shared/trip';
-import { formatMoney } from '../../shared/money';
-import { count, longDay, overNights, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { stayPhoto } from '../lib/look';
-import { AvatarStack, Money, NewDot, Problem, tone } from '../ui';
+import type { PersonView, StopState, TripState } from '../../../shared/api';
+import { bedsFor, headcounts, planFor } from '../../../shared/beds';
+import { MAX_STAYS, mayEdit } from '../../../shared/stay';
+import { nightsOf, stopFor, type TripPlan } from '../../../shared/itinerary';
+import type { CityId, Stay, VoteValue } from '../../../shared/types';
+import { unreadStays } from '../../../shared/talk';
+import { bedPlan, countVotes, openVotes, stayCost, stayWarnings, type Tally } from '../../../shared/trip';
+import { formatMoney } from '../../../shared/money';
+import { count, longDay, overNights, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { stayPhoto } from '../../lib/look';
+import { AvatarStack, Money, NewDot, Problem, tone } from '../../ui';
 import { Booked } from './Booked';
 import { Comments } from './Comments';
 

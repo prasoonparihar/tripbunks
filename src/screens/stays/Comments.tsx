@@ -1,15 +1,15 @@
 /** What the group says about one stay. The comments load when someone opens them. */
 import { MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
-import type { TripState } from '../../shared/api';
-import { questionMessage } from '../../shared/message';
-import { MAX_TEXT, type Comment } from '../../shared/talk';
-import type { Stay } from '../../shared/types';
-import { count } from '../../shared/words';
-import { api, groupCode } from '../lib/api';
-import { when } from '../lib/clock';
-import { useSave } from '../lib/hooks';
-import { Avatar, Field, NewDot, Problem, Share } from '../ui';
+import type { TripState } from '../../../shared/api';
+import { questionMessage } from '../../../shared/message';
+import { MAX_TEXT, type Comment } from '../../../shared/talk';
+import type { Stay } from '../../../shared/types';
+import { count } from '../../../shared/words';
+import { api, groupCode } from '../../lib/api';
+import { when } from '../../lib/clock';
+import { useSave } from '../../lib/hooks';
+import { Avatar, Field, NewDot, Problem, Share } from '../../ui';
 
 type Refresh = () => Promise<void>;
 

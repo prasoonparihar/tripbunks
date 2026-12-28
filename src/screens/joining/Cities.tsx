@@ -1,16 +1,16 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { currentFlight, landsBehind, planFor, type NightPlan } from '../../shared/beds';
-import { cityOn, nightsOf, stopFor } from '../../shared/itinerary';
-import { reasonFor } from '../../shared/reasons';
-import type { ArrivalChoice, Need, Traveller } from '../../shared/types';
-import { travelWords } from '../../shared/travelWords';
-import { count, shortDay } from '../../shared/words';
-import { api } from '../lib/api';
-import { useSave } from '../lib/hooks';
-import { photo } from '../lib/look';
-import { FlowFoot, type StepProps } from '../screens/Flow';
-import { Problem, Segments, usePlan, type Option } from '../ui';
+import { currentFlight, landsBehind, planFor, type NightPlan } from '../../../shared/beds';
+import { cityOn, nightsOf, stopFor } from '../../../shared/itinerary';
+import { reasonFor } from '../../../shared/reasons';
+import type { ArrivalChoice, Need, Traveller } from '../../../shared/types';
+import { travelWords } from '../../../shared/travelWords';
+import { count, shortDay } from '../../../shared/words';
+import { api } from '../../lib/api';
+import { useSave } from '../../lib/hooks';
+import { photo } from '../../lib/look';
+import { FlowFoot, type StepProps } from './Flow';
+import { Problem, Segments, usePlan, type Option } from '../../ui';
 
 const NEEDS: readonly Option<Need>[] = [
   { value: 'in', label: "I'm in" },

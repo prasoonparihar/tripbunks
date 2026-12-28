@@ -1,17 +1,17 @@
 import { Check, FileText, Loader, Pencil, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { MAX_TICKETS_EACH, MAX_TICKET_BYTES, type PersonView } from '../../shared/api';
-import { addDays, flightWindow, hasFlights, stopFor, type TripPlan } from '../../shared/itinerary';
-import type { TicketReading } from '../../shared/ticket';
-import type { Leg } from '../../shared/types';
-import { travelWords } from '../../shared/travelWords';
-import { listOf, longDay } from '../../shared/words';
-import { CallError, api } from '../lib/api';
-import { FIELDS, cellsFor, isUndecided, toBody, withTicket, type Cell, type FieldName, type LegCells } from '../lib/flightForm';
-import { useSave } from '../lib/hooks';
-import { travelIcons } from '../lib/look';
-import { FlowFoot, type StepProps } from '../screens/Flow';
-import { Field, Problem, usePlan } from '../ui';
+import { MAX_TICKETS_EACH, MAX_TICKET_BYTES, type PersonView } from '../../../shared/api';
+import { addDays, flightWindow, hasFlights, stopFor, type TripPlan } from '../../../shared/itinerary';
+import type { TicketReading } from '../../../shared/ticket';
+import type { Leg } from '../../../shared/types';
+import { travelWords } from '../../../shared/travelWords';
+import { listOf, longDay } from '../../../shared/words';
+import { CallError, api } from '../../lib/api';
+import { FIELDS, cellsFor, isUndecided, toBody, withTicket, type Cell, type FieldName, type LegCells } from '../../lib/flightForm';
+import { useSave } from '../../lib/hooks';
+import { travelIcons } from '../../lib/look';
+import { FlowFoot, type StepProps } from './Flow';
+import { Field, Problem, usePlan } from '../../ui';
 
 function datesFor(plan: TripPlan): string[] {
   const [earliest, latest] = flightWindow(plan);
@@ -238,7 +238,7 @@ function Tickets({ me, refresh, onRead }: { me: PersonView; refresh: () => Promi
           continue;
         }
         // Reading happens here on this device while the file is stored.
-        const [upload, reading] = await Promise.allSettled([api.addTicket(file), import('../lib/readTicket').then((m) => m.readTicket(plan, file))]);
+        const [upload, reading] = await Promise.allSettled([api.addTicket(file), import('../../lib/readTicket').then((m) => m.readTicket(plan, file))]);
         if (upload.status === 'rejected') {
           finish({ kind: 'failed', text: upload.reason instanceof CallError ? upload.reason.message : "Couldn't save it. Try again." });
           continue;

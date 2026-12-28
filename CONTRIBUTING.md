@@ -25,7 +25,9 @@ npm run e2e
 | `shared/` | Pure rules used by both sides: beds, costs, votes, ticket reading |
 | `worker/` | API, link and PIN checks, ticket storage |
 | `migrations/`, `seed/` | Database tables, then the demo trip |
-| `src/screens/`, `src/steps/` | The site |
+| `src/screens/` | The site: `joining`, `trip`, `stays`, `money` and `organise` |
+| `src/lib/` | What the screens share, such as API calls and form logic |
+| `scripts/` | Starting, deploying, updating and screenshots |
 | `test/` | `unit`, `api` and `e2e` tests |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together and has a "where to change what" table.
